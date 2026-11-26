@@ -512,7 +512,7 @@ function menu(){
   ${m&&m.tipo!=='Informe'?`<button class="b" data-a="ver-full">📄 Boletim completo</button><button class="b" data-a="ver-short">📝 Versão enxuta</button><button class="b" data-a="ia">🤖 Copiar para a IA do celular revisar</button><button class="b" data-a="editar">✎ Editar dados da missão</button><button class="b" data-a="encerrar">🏁 ${m.status==='Encerrada'?'Reabrir missão':'Encerrar missão'}</button>`:''}
   <button class="b" data-a="nova">🚨 Nova mobilização</button><button class="b" data-a="modo-inf">📨 Informe de município</button><button class="b" data-a="inicio">🏠 Início</button>
   ${S.ms.length>1?`<button class="b" data-a="lista">🗂️ Missões anteriores (${S.ms.length})</button>`:''}
-  <button class="b" data-a="config">⚙️ Planilha e preferências</button>
+  <a class="b" href="https://coordenadorni2ad-fe-sedec.github.io/painel-mobilizacao/" target="_blank" rel="noopener">📊 Abrir o painel</a><button class="b" data-a="config">⚙️ Planilha e preferências</button>
   <button class="b" data-a="fechar">Fechar</button></div>`);
 }
 function verTexto(t,tit){folha(`<h2>${tit}</h2><pre>${esc(t)}</pre><div class="acoes"><button class="b pri" data-a="copiar-t">📋 Copiar</button><a class="b wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">WhatsApp</a><button class="b" data-a="fechar">Fechar</button></div>`);$('folha-c').dataset.t=t}
