@@ -454,7 +454,7 @@ function enviarTexto(){
 function confirmar(){
   const m=M();if(!pendente||!m)return;
   const P=pendente;pendente=null;
-  const fim=x=>{const i=S.ms.findIndex(v=>v.id===m.id);x.rev=(x.rev||0)+1;S.ms[i]=x;salvar();
+  const fim=x=>{const i=S.ms.findIndex(v=>v.id===m.id);x.undo=JSON.stringify({...m,undo:undefined,chat:undefined});x.rev=(x.rev||0)+1;S.ms[i]=x;salvar();
     document.querySelector('[data-k="pend"]')?.remove();
     const html=`<p>✓ <b>Registrado.</b> ${S.cfg.url?(navigator.onLine?'Enviando para a planilha…':'Sem sinal: fica na fila e envia sozinho.'):'Guardado neste aparelho.'}</p><ul class="dif">${resumo(P,x.muns.find(v=>norm(v.nome)===norm(P.mun))||x.muns.at(-1))}</ul>${acoesBoletim()}`;
     bolha(html);registrar('app',html);topo();sync(false)};
@@ -466,15 +466,25 @@ function confirmar(){
 
 /* ---------- microfone ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,ouvindo=false,base='';
+/* Android junta as frases repetidas no modo contínuo: lá cada frase é uma sessão curta, reiniciada até a pessoa tocar de novo. */
+const ANDROID=/android/i.test(navigator.userAgent);let parar=false,acum='',sessao='';
+function micVisual(on){$('b-mic').classList.toggle('gravando',on);$('b-mic').setAttribute('aria-label',on?'Parar e enviar':'Falar')}
+function iniciarRec(){
+  rec=new SR();rec.lang='pt-BR';rec.interimResults=true;rec.continuous=!ANDROID;rec.maxAlternatives=1;sessao='';
+  rec.onresult=e=>{
+    if(ANDROID){const r=e.results[e.results.length-1];sessao=r[0].transcript.trim()}
+    else{let f='',i='';for(let k=0;k<e.results.length;k++){const r=e.results[k];(r.isFinal?f+=r[0].transcript+' ':i+=r[0].transcript)}sessao=(f+i).trim()}
+    $('txt').value=(base+acum+' '+sessao).replace(/\s+/g,' ').trim();ajusta()};
+  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){parar=true;toast('Microfone bloqueado. Permita o microfone ou use o 🎤 do teclado.');$('txt').focus()}else if(e.error==='network'){parar=true;toast('Sem internet para o ditado: use o 🎤 do teclado.')}};
+  rec.onend=()=>{acum=(acum+' '+sessao).trim();sessao='';
+    if(!parar){try{iniciarRec();rec.start();return}catch(_){}}
+    ouvindo=false;micVisual(false);$('txt').value=(base+acum).trim();ajusta();if($('txt').value.trim())enviarTexto()};
+}
 function microfone(){
-  if(ouvindo){rec?.stop();return}
+  if(ouvindo){parar=true;try{rec?.stop()}catch(_){}return}
   if(!SR){$('txt').focus();toast('Toque no 🎤 do teclado para ditar');return}
-  try{rec=new SR()}catch(e){$('txt').focus();toast('Toque no 🎤 do teclado para ditar');return}
-  rec.lang='pt-BR';rec.interimResults=true;rec.continuous=true;base=$('txt').value?$('txt').value.trim()+' ':'';
-  rec.onresult=e=>{let f='',i='';for(const r of e.results)(r.isFinal?f+=r[0].transcript:i+=r[0].transcript);$('txt').value=base+f+i;ajusta()};
-  rec.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){toast('Microfone bloqueado aqui. Use o 🎤 do teclado.');$('txt').focus()}else if(e.error==='network')toast('Sem internet para o ditado: use o 🎤 do teclado.')};
-  rec.onend=()=>{ouvindo=false;$('b-mic').classList.remove('gravando');$('b-mic').setAttribute('aria-label','Falar');if($('txt').value.trim())enviarTexto()};
-  try{rec.start();ouvindo=true;$('b-mic').classList.add('gravando');$('b-mic').setAttribute('aria-label','Parar e enviar');toast('Ouvindo… toque de novo para terminar')}catch(e){$('txt').focus()}
+  parar=false;acum='';base=$('txt').value?$('txt').value.trim()+' ':'';
+  try{iniciarRec();rec.start();ouvindo=true;micVisual(true);toast('Ouvindo… toque de novo para terminar')}catch(e){$('txt').focus();toast('Toque no 🎤 do teclado para ditar')}
 }
 function ajusta(){const t=$('txt');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,160)+'px';$('b-enviar').hidden=!t.value.trim()}
 
@@ -509,7 +519,7 @@ function fecha(){$('folha').classList.remove('on')}
 function menu(){
   const m=M();
   folha(`<h2>Menu</h2><div class="menu">
-  ${m&&m.tipo!=='Informe'?`<button class="b" data-a="ver-full">📄 Boletim completo</button><button class="b" data-a="ver-short">📝 Versão enxuta</button><button class="b" data-a="ia">🤖 Copiar para a IA do celular revisar</button><button class="b" data-a="editar">✎ Editar dados da missão</button><button class="b" data-a="encerrar">🏁 ${m.status==='Encerrada'?'Reabrir missão':'Encerrar missão'}</button>`:''}
+  ${m&&m.tipo!=='Informe'?`<button class="b" data-a="ver-full">📄 Boletim completo</button><button class="b" data-a="ver-short">📝 Versão enxuta</button><button class="b" data-a="ia">🤖 Copiar para a IA do celular revisar</button><button class="b" data-a="editar">✎ Editar dados da missão</button><button class="b" data-a="encerrar">🏁 ${m.status==='Encerrada'?'Reabrir missão':'Encerrar missão'}</button>${m.undo?'<button class="b" data-a="desfazer">↩️ Desfazer o último registro</button>':''}`:''}${m?'<button class="b" data-a="excluir" style="color:var(--critico)">🗑️ Excluir esta '+(m.tipo==='Informe'?'informe':'missão')+'</button>':''}
   <button class="b" data-a="nova">🚨 Nova mobilização</button><button class="b" data-a="modo-inf">📨 Informe de município</button><button class="b" data-a="inicio">🏠 Início</button>
   ${S.ms.length>1?`<button class="b" data-a="lista">🗂️ Missões anteriores (${S.ms.length})</button>`:''}
   <a class="b" href="https://coordenadorni2ad-fe-sedec.github.io/painel-mobilizacao/" target="_blank" rel="noopener">📊 Abrir o painel</a><button class="b" data-a="config">⚙️ Planilha e preferências</button>
@@ -565,6 +575,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b
     for(const o of u.oc){const t=TIPOS.find(([re])=>re.test(norm(o.texto)));if(t){o.tipo=t[1];o.grav=t[2]}}
     const m={id:uid(),tipo:'Informe',redec:String(r),data:I.data,vtr:'',equipe:'Informe municipal',saida:I.hora||agora(),destino:I.mun,cobrade:I.cobrade||I.evento,cobApos:'',entries:[],muns:[u],atual:I.sitOp,status:'Informe',pos:null,informe:I,chat:[],rev:1,srev:0};
     S.ms.unshift(m);S.cur=m.id;INF_EDIT=null;salvar();render();sync(false);toast(S.cfg.url?(navigator.onLine?'Enviando para a planilha…':'Sem sinal: fica na fila'):'Guardado neste aparelho')}
+  else if(a==='desfazer'){if(!m.undo)return;const ant=JSON.parse(m.undo),chat=m.chat||[];Object.assign(ant,{chat:chat.concat([{quem:'app',html:'<p>↩️ Último registro desfeito.</p>',t:Date.now()}]),rev:(m.rev||0)+1,srev:m.srev,undo:null});const i=S.ms.findIndex(v=>v.id===m.id);S.ms[i]=ant;salvar();fecha();render();sync(false);toast('Último registro desfeito')}
+  else if(a==='excluir'){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Toque de novo para excluir de vez';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='🗑️ Excluir'}},3500);return}
+    if(m.srev)S.del.push(m.id);S.ms=S.ms.filter(v=>v.id!==m.id);S.cur=null;S.modo='';salvar();fecha();render();sync(false);toast('Excluído'+(S.cfg.url?' (e removido da planilha)':''))}
   else if(a==='lista')lista();
   else if(a==='abrir'){S.cur=b.dataset.id;pendente=null;salvar();fecha();render()}
   else if(a==='config')config();
