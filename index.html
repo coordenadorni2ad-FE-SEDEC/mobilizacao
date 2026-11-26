@@ -391,9 +391,10 @@ function enviar(){
 /* ---------- folhas ---------- */
 function folha(html){$('folha-c').innerHTML=html;$('folha').classList.add('on')}
 function fecha(){$('folha').classList.remove('on')}
+const linkPainel=()=>'https://coordenadorni2ad-fe-sedec.github.io/painel-mobilizacao/'+(S.cfg.url&&S.cfg.token?'#fonte='+encodeURIComponent(S.cfg.url)+'&cod='+encodeURIComponent(S.cfg.token):'');
 function menu(){folha(`<h2>Menu</h2><div class="menu">
   <button class="b" data-a="prompt">🤖 Copiar o prompt padrão para minha IA</button>
-  <a class="b" href="https://coordenadorni2ad-fe-sedec.github.io/painel-mobilizacao/" target="_blank" rel="noopener">📊 Abrir o painel</a>
+  <a class="b" href="${linkPainel()}" target="_blank" rel="noopener">📊 Abrir o painel</a>
   <button class="b" data-a="sync">⟳ Enviar o que está na fila</button>
   <button class="b" data-a="config">⚙️ Planilha e código de acesso</button>
   <button class="b" data-a="fechar">Fechar</button></div>
