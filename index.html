@@ -111,8 +111,8 @@ const cabMun=m=>m.muns.length?m.muns.map(munCab).join('; '):val(m.destino);
 const horaAtual=m=>m.entries.length?m.entries[m.entries.length-1].hora:m.saida;
 const junta=(a,b)=>a+(b?'. '+String(b).replace(/[.\s]+$/,''):'');
 const REDEC_DE=nome=>(TODOS.find(([n])=>norm(n)===norm(nome))||[])[1]||'';
-function seNorm(v){const n=norm(v);if(!n.trim())return'';if(/nivel\s*(2|ii|dois)\b/.test(n))return'Sim – SE Nível II';if(/nivel\s*(1|i|um)\b/.test(n))return'Sim – SE Nível I';if(/avalia|estud|analis/.test(n))return'Em avaliação';if(/^\s*(nao|sem|n\/a)\b|nao (ha|vai|pretende|tem)/.test(n))return'Não';if(/^\s*sim|decret|pretende|vai|inten/.test(n))return'Sim';return cap(v.trim())}
-function simNao(v){const n=norm(v).trim();if(!n)return'';if(/^(nao|sem|n\/a)\b|nao (ha|vai|pretende|solicit)/.test(n))return'Não';if(/avalia|levantamento|analis/.test(n))return'Em avaliação';if(/^sim\b|solicit|precis/.test(n))return'Sim';return cap(v.trim())}
+function seNorm(v){const n=norm(v);if(!n.trim()||/nao informad|sem informac|a confirmar|\[?confirmar/.test(n))return'';if(/nivel\s*(2|ii|dois)\b/.test(n))return'Sim – SE Nível II';if(/nivel\s*(1|i|um)\b/.test(n))return'Sim – SE Nível I';if(/avalia|estud|analis/.test(n))return'Em avaliação';if(/^\s*(nao|sem|n\/a)\b|nao (ha|vai|pretende|tem)/.test(n))return'Não';if(/^\s*sim|decret|pretende|vai|inten/.test(n))return'Sim';return cap(v.trim())}
+function simNao(v){const n=norm(v).trim();if(!n||/nao informad|sem informac|a confirmar|\[?confirmar/.test(n))return'';if(/^(nao|sem|n\/a)\b|nao (ha|vai|pretende|solicit)/.test(n))return'Não';if(/avalia|levantamento|analis/.test(n))return'Em avaliação';if(/^sim\b|solicit|precis/.test(n))return'Sim';return cap(v.trim())}
 const ROTULOS=[[/^evento|^tipo de evento|^natureza/,'evento'],[/^cenario/,'cenario'],[/^status\b/,'sitOp'],[/^munic/,'mun'],[/^(data)\b/,'data'],[/^(hora|horario)/,'hora'],[/cobrade|tipo de desastre|^evento|^desastre|^ocorrencia principal/,'cobrade'],[/(locais|bairros|localidades|areas|regioes|pontos)\s+(afetad|atingid)|^local(idade)?s?\b|^bairros?\b/,'locais'],[/^ocorrencias?\b|^registros?\b|resumo da situacao/,'ocs'],[/desabrigad/,'desabrig'],[/desalojad/,'desaloj'],[/ferid/,'feridos'],[/desaparecid/,'desaparec'],[/obito|morte|mortos|fata/,'obitos'],[/(pessoas\s+)?afetad|atingid/,'afet'],[/danos? materia|residencias?|casas?|imove|edifica|estrutura|ponte|danificad|destruid/,'danosMat'],[/pontos? de apoio/,'apoio'],[/abrigos?/,'abrigos'],[/situacao de emergencia|\bse\b|decret|calamidade/,'se'],[/ajuda humanit|assistencia humanit/,'ajuda'],[/atendid/,'atend'],[/situacao operacional|acoes|providencias|operacional|situacao atual|resposta/,'sitOp'],[/^fonte|informad[oa] por|responsavel|^coordenador|^secretari/,'fonte']];
 const NUMS_K=['desabrig','desaloj','feridos','desaparec','obitos','afet','apoio','abrigos'];
 function lerInforme(texto){
@@ -198,14 +198,15 @@ function entender(texto,m){
     if(campo==='desaloj'&&/casa(s)? de (parente|familiar|amigo)/.test(n)&&P.campos.desaloj&&/^\d+$/.test(P.campos.desaloj))P.campos.desaloj+=' (em casas de parentes)';
   }
   // Situação de Emergência
-  if(/situacao de emergencia|\bse\b[^.]{0,10}nivel|decret/.test(n)){
-    if(/(nao|sem)[^.]{0,30}(decret|situacao de emergencia)|(decret|situacao de emergencia)[^.]{0,15}\bnao\b/.test(n)&&!/(pretende|vai|decidiu|decidid|decretou)[^.]{0,30}(decret|nivel)/.test(n))P.campos.se='Não';
-    else{const nv=/nivel\s*(2|ii|dois)\b/.test(n)?' – SE Nível II':/nivel\s*(1|i|um)\b/.test(n)?' – SE Nível I':'';P.campos.se='Sim'+nv;
+  const naoInfo=t=>new RegExp('('+t+')[^.]{0,60}(nao (foi |foram )?informad|sem informac)|(nao informad|sem informac)[^.]{0,40}('+t+')').test(n);
+  if(/situacao de emergencia|\bse\b[^.]{0,10}nivel|decret/.test(n)&&!naoInfo('situacao de emergencia|decret')){
+    if(/(nao|sem)[^.]{0,30}(decret|situacao de emergencia)|(decret|situacao de emergencia)[^.]{0,15}\bnao\b/.test(n)&&!/(?<!nao )(?<!nao se )(pretende|vai|decidiu|decidid|decretou)[^.]{0,30}(decret|nivel)/.test(n))P.campos.se='Não';
+    else if(/decret|nivel|pretende|intencao|vai decretar|decidi|homolog|reconhec/.test(n)){const nv=/nivel\s*(2|ii|dois)\b/.test(n)?' – SE Nível II':/nivel\s*(1|i|um)\b/.test(n)?' – SE Nível I':'';P.campos.se='Sim'+nv;
       if(/tramite/.test(n))P.campos.seObs='Em trâmite administrativo';else if(/decidi|gabinete de crise/.test(n))P.campos.seObs='Decidida em reunião do Gabinete de Crise';else if(/(pretende|intencao|vai decretar)/.test(n))P.campos.seObs='Intenção do município';}
   }
   // ajuda humanitária
-  if(/ajuda humanitaria|assistencia humanitaria/.test(n)){
-    if(/(levantamento|levantando|avalia|ainda nao sab|vai ver|nao sabe)/.test(n))P.campos.ajuda='Em avaliação';
+  if(/ajuda humanitaria|assistencia humanitaria/.test(n)&&!naoInfo('ajuda humanitaria|assistencia humanitaria')){
+    if(/(ajuda|assistencia) humanitaria[^.]{0,50}(levantamento|levantando|avalia|ainda nao sab|vai ver|nao sabe)|(levantamento|levantando|avalia|ainda nao sab|nao sabe)[^.]{0,50}(ajuda|assistencia) humanitaria/.test(n))P.campos.ajuda='Em avaliação';
     else if(/(nao|sem)[^.]{0,40}(ajuda|assistencia) humanitaria|(ajuda|assistencia) humanitaria[^.]{0,15}\bnao\b/.test(n))P.campos.ajuda='Não';
     else if(/(solicit|pedi|precis|vai pedir|requer)/.test(n))P.campos.ajuda='Sim';
   }
