@@ -54,6 +54,7 @@ h1{font-size:19px;margin:0 0 4px}h2{font-size:16px;margin:0 0 8px}
 .avisos{margin:8px 0 10px;padding:0;list-style:none;display:grid;gap:5px}
 .avisos li{background:var(--acento-suave);border-radius:9px;padding:7px 10px;font-size:14px}
 .campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.campos select.vazio{color:var(--texto3)}
 .campos .f{grid-column:1/-1}
 .campos label{display:grid;gap:3px;font-size:12.5px;font-weight:600;color:var(--texto2)}
 .campos input,.campos select,.campos textarea,.form input,.form select{border:1px solid var(--borda);background:var(--sup2);border-radius:9px;padding:8px 9px;min-height:42px;font-size:16px;font-weight:400;color:var(--texto);width:100%}
@@ -360,9 +361,10 @@ function lista(){const el=$('lista');if(!el)return;
   if(!S.rs.length){el.innerHTML='<p class="dica">Nada enviado ainda.</p>';return}
   el.innerHTML=S.rs.slice(0,40).map(r=>{const [c,t]=estado(r);return`<button class="item" data-a="ver" data-id="${esc(r.id)}"><span class="ic">${icone(r)}</span><span class="tx"><b>${esc(r.mun||'Município?')}</b><small>REDEC ${esc(r.redec)} · ${esc(dm(r.data))} · ${esc(r.hora)}${r.v>1?' · versão '+r.v:''}${r.tipo==='Mobilização'&&r.status==='Encerrada'?' · encerrada':''}</small></span><span class="st ${c}">${t}</span></button>`}).join('');
 }
+const OPC={se:['','Não','Sim – SE Nível I','Sim – SE Nível II','Sim','Em avaliação'],ajuda:['','Não','Sim','Em avaliação'],atend:['','Sim','Não']};
 const CAMPOS_ED=[['tipo','Tipo','tipo'],['redec','REDEC','redec'],['data','Data','date'],['hora','Hora','time'],['mun','Município','mun','f'],['vtr','VTR','text','','mob'],['status','Status','status','','mob'],['equipe','Equipe','text','f','mob'],['locais','Locais afetados','text','f'],['evento','Evento'],['cobrade','COBRADE'],
   ['desabrig','Desabrigados'],['desaloj','Desalojados'],['afet','Afetados'],['obitos','Óbitos'],['feridos','Feridos'],['desaparec','Desaparecidos'],['apoio','Pontos de apoio'],['abrigos','Abrigos'],
-  ['se','Situação de Emergência'],['ajuda','Ajuda humanitária'],['atend','Ocorrências atendidas?'],['ocs','Ocorrências (uma por linha)','area','f'],['danosMat','Danos materiais','area','f'],['atual','Situação atual','area','f'],['fonte','Fonte','text','f']];
+  ['se','Situação de Emergência','opc'],['ajuda','Ajuda humanitária','opc'],['atend','Ocorrências atendidas?','opc'],['ocs','Ocorrências (uma por linha)','area','f'],['danosMat','Danos materiais','area','f'],['atual','Situação atual','area','f'],['fonte','Fonte','text','f']];
 function campo([k,rot,tp='text',larg='',so]){
   if(so==='mob'&&ED.tipo!=='Mobilização')return'';
   const v=k==='ocs'?ED.ocs.join('\n'):ED[k]??'',cl=larg?' class="f"':'';let inp;
@@ -370,6 +372,7 @@ function campo([k,rot,tp='text',larg='',so]){
   else if(tp==='status')inp=`<select data-k="status">${['Ativa','Encerrada'].map(o=>`<option ${v===o?'selected':''}>${o}</option>`).join('')}</select>`;
   else if(tp==='redec')inp=`<select data-k="redec"><option value="">—</option>${Object.keys(REDECS).map(r=>`<option value="${r}" ${v==r?'selected':''}>${r} – ${REDECS[r][0]}</option>`).join('')}</select>`;
   else if(tp==='mun')inp=`<select data-k="mun"><option value="">— escolha —</option>${v&&!REDEC_DE(v)?`<option selected>${esc(v)}</option>`:''}${Object.entries(REDECS).map(([r,[n,ms]])=>`<optgroup label="REDEC ${r} – ${n}">${ms.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('')}</optgroup>`).join('')}</select>`;
+  else if(tp==='opc'){const o=OPC[k],lista=v&&!o.includes(v)?[...o,v]:o;inp=`<select data-k="${k}" class="${v?'':'vazio'}">${lista.map(x=>`<option value="${esc(x)}" ${x===v?'selected':''}>${x?esc(k==='se'&&x==='Sim'?'Sim (nível não informado)':x):'Não informado'}</option>`).join('')}</select>`}
   else if(tp==='area')inp=`<textarea data-k="${k}" rows="${k==='ocs'?Math.max(3,ED.ocs.length+1):3}">${esc(v)}</textarea>`;
   else inp=`<input data-k="${k}" type="${tp}" value="${esc(v)}"${NUMERICOS.includes(k)?' inputmode="numeric"':''}>`;
   return`<label${cl}>${rot}${inp}</label>`;
@@ -554,7 +557,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='sync'){fecha();sync(true)}
   else if(a==='fechar')fecha();
 });
-function editarCampo(e){const k=e.target.dataset?.k;if(!k||!ED)return;const v=e.target.value;
+function editarCampo(e){const k=e.target.dataset?.k;if(!k||!ED)return;const v=e.target.value;if(e.target.tagName==='SELECT')e.target.classList.toggle('vazio',!v);
   ED[k]=k==='ocs'?v.split('\n').map(s=>s.trim()).filter(Boolean):v;
   if(e.type==='change'&&['tipo','mun','redec'].includes(k)){if(k==='mun'&&!ED.redec)ED.redec=String(REDEC_DE(v));if(k==='tipo'){ED.status=v==='Informe'?'Informe':'Ativa'}const y=$('main').scrollTop;telaConferir();$('main').scrollTop=y}}
 document.addEventListener('input',editarCampo);document.addEventListener('change',editarCampo);
