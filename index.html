@@ -384,7 +384,7 @@ function telaColar(){
     ${ehOrgao()?'':`<p class="dica">Para avisar que as ocorrências de um município já foram atendidas, basta escrever aqui, por exemplo: <i>todas as ocorrências de Barra Mansa do dia 27/11 foram atendidas</i>.</p>`}
     <textarea id="colar" class="colar" placeholder="${ehOrgao()?'Cole aqui a resposta da IA…':'Cole aqui o boletim ou o informe…'}" aria-label="Texto colado"></textarea>
     <div class="acoes"><button class="b" data-a="colar-clip">📋 Colar</button><button class="b pri grande" data-a="ler">Ler e conferir →</button></div>
-    ${S.cfg.perfil==='CGREE'||ehAdm()?`<div class="acoes"><label class="b" style="cursor:pointer">📎 Abrir arquivo CSV<input type="file" id="arq-csv" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden></label><span class="dica" style="align-self:center;margin:0">planilha de interrupções da CGREE</span></div>`:''}
+    ${S.cfg.perfil==='CGREE'||ehAdm()?`<div class="acoes"><label class="b" style="cursor:pointer">📎 Abrir arquivo (CSV ou Excel)<input type="file" id="arq-csv" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.pdf,application/pdf" hidden></label><span class="dica" style="align-self:center;margin:0">planilha de interrupções da CGREE</span></div>`:''}
     <div class="acoes"><button class="b" data-a="imprensa">🔗 Enviar link de imprensa ou rede social</button></div>
   </section>
   <section class="card"><h2>Registros deste aparelho</h2><div id="lista"></div></section>`;
@@ -660,6 +660,37 @@ function lerDados(txt){
   });
   return itens;
 }
+/* ---------- Excel (.xlsx) sem biblioteca: o arquivo é um zip de XMLs ---------- */
+async function unzipXlsx(buf){const v=new DataView(buf),u8=new Uint8Array(buf),dec=new TextDecoder();let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('arquivo não é .xlsx');
+  const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const arqs={};
+  for(let i=0;i<n;i++){const met=v.getUint16(p+10,true),tam=v.getUint32(p+20,true),ln=v.getUint16(p+28,true),lx=v.getUint16(p+30,true),lc=v.getUint16(p+32,true),off=v.getUint32(p+42,true),nome=dec.decode(u8.subarray(p+46,p+46+ln));
+    arqs[nome]={met,tam,off};p+=46+ln+lx+lc}
+  const ler=async nome=>{const a=arqs[nome];if(!a)return null;const ini=a.off+30+v.getUint16(a.off+26,true)+v.getUint16(a.off+28,true),dados=u8.subarray(ini,ini+a.tam);
+    if(a.met===0)return dec.decode(dados);if(a.met!==8)throw new Error('compressão não suportada');
+    return await new Response(new Blob([dados]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()};
+  return{ler,nomes:Object.keys(arqs)}}
+async function lerXlsx(f){
+  if(typeof DecompressionStream==='undefined')throw new Error('navegador antigo; salve como CSV');
+  const z=await unzipXlsx(await f.arrayBuffer()),X=t=>new DOMParser().parseFromString(t||'<x/>','application/xml');
+  const tx=el=>[...el.getElementsByTagName('t')].map(t=>t.textContent).join('');
+  const ss=[...X(await z.ler('xl/sharedStrings.xml')).getElementsByTagName('si')].map(tx);
+  // formatos: datas e porcentagens
+  const st=X(await z.ler('xl/styles.xml')),fmts={};[...st.getElementsByTagName('numFmt')].forEach(n=>fmts[n.getAttribute('numFmtId')]=n.getAttribute('formatCode')||'');
+  const xfs=[...((st.getElementsByTagName('cellXfs')[0]||{getElementsByTagName:()=>[]}).getElementsByTagName('xf'))].map(x=>+x.getAttribute('numFmtId'));
+  const tipoFmt=i=>{const id=xfs[i];if(id===9||id===10)return'pct';if((id>=14&&id<=22)||(id>=45&&id<=47))return'data';const c=String(fmts[id]||'').replace(/"[^"]*"|\[[^\]]*\]/g,'');return/%/.test(c)?'pct':/[dmyh]/i.test(c)?'data':''};
+  const fmtData=n=>{const d=new Date(Math.round((n-25569)*864e5));return pad(d.getUTCDate())+'/'+pad(d.getUTCMonth()+1)+'/'+d.getUTCFullYear()+' '+pad(d.getUTCHours())+':'+pad(d.getUTCMinutes())};
+  const colN=r=>{let n=0;for(const ch of r.replace(/\d+/g,''))n=n*26+ch.charCodeAt(0)-64;return n-1};
+  // abas na ordem do arquivo
+  const wb=X(await z.ler('xl/workbook.xml')),rels=X(await z.ler('xl/_rels/workbook.xml.rels')),alvo={};[...rels.getElementsByTagName('Relationship')].forEach(r=>alvo[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const abas=[...wb.getElementsByTagName('sheet')].map(s=>{const t=alvo[s.getAttribute('r:id')]||'';return{nome:s.getAttribute('name'),arq:'xl/'+t.replace(/^\/?xl\//,'').replace(/^\//,'')}});
+  for(const aba of abas){const sh=X(await z.ler(aba.arq));const L=[];
+    [...sh.getElementsByTagName('row')].forEach(row=>{const lin=[];[...row.getElementsByTagName('c')].forEach(c=>{const t=c.getAttribute('t'),vv=c.getElementsByTagName('v')[0],tf=tipoFmt(+c.getAttribute('s')||0);let val='';
+      if(t==='s')val=ss[+(vv&&vv.textContent)]||'';else if(t==='inlineStr')val=tx(c);else if(vv){val=vv.textContent;if(t!=='str'&&t!=='b'&&val!==''&&!isNaN(+val)){const n=+val;val=tf==='data'?fmtData(n):tf==='pct'?String(Math.round(n*10000)/100):String(n)}}
+      lin[colN(c.getAttribute('r'))]=String(val).replace(/[\t\r\n]+/g,' ').trim()});L.push(Array.from(lin,x=>x||''))});
+    const h=L.findIndex((r,i)=>i<25&&r.some(c=>/^munic/i.test(norm(c)))&&r.some(c=>/sem energia|^ucs?\b/i.test(norm(c))));
+    if(h>=0)return L.slice(h).filter(r=>r.some(Boolean)).map(r=>r.join('\t')).join('\n')}
+  throw new Error('nenhuma aba com as colunas Município e UCs sem energia');
+}
 /* tabela da CGREE (CSV ou copiada da planilha): Data/Hora, Distribuidora, Município, UCs sem energia, % das UCs… */
 function linhasTabela(t){const L=String(t).replace(/\r/g,'').split('\n').filter(l=>l.trim());if(L.length<2)return null;
   const sep=L[0].includes('\t')?'\t':(L[0].split(';').length>L[0].split(',').length?';':',');
@@ -912,7 +943,9 @@ function editarCampo(e){if(e.target.dataset?.ci!==undefined){editarOrg(e);return
 document.addEventListener('input',editarCampo);document.addEventListener('change',editarCampo);
 // arquivo CSV: lê como UTF-8; se vier do Excel (acentos quebrados), relê em Windows-1252
 document.addEventListener('change',e=>{if(e.target.id!=='arq-csv')return;const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
-  if(/\.xlsx?$/i.test(f.name)){toast('Arquivo do Excel: salve como CSV (Arquivo › Salvar como › CSV) e abra de novo');return}
+  if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){folha(`<h2>PDF não dá para ler direto</h2><p>O PDF não guarda a tabela como tabela, e os números podem se misturar entre municípios. Faça assim:</p><ol class="lt"><li>Abra a sua IA e cole o <b>prompt da CGREE</b> (menu ☰).</li><li>Anexe o PDF e peça os dados.</li><li>Cole a resposta aqui e confira.</li></ol><div class="acoes"><button class="b pri" data-a="prompt-org" data-p="CGREE">🤖 Copiar o prompt da CGREE</button><button class="b" data-a="fechar">Fechar</button></div>`);return}
+  if(/\.xls$/i.test(f.name)){toast('Formato antigo do Excel (.xls): salve como .xlsx ou CSV e abra de novo');return}
+  if(/\.xlsx$/i.test(f.name)){lerXlsx(f).then(t=>{$('colar').value=t;toast(f.name+': '+(t.split('\n').length-1)+' linha(s)');lerColadoApp(t)}).catch(err=>toast('Não foi possível ler a planilha: '+(err.message||err)));return}
   const ler=enc=>new Promise((ok,erro)=>{const r=new FileReader();r.onload=()=>ok(String(r.result||''));r.onerror=erro;r.readAsText(f,enc)});
   ler('utf-8').then(t=>/\uFFFD/.test(t)?ler('windows-1252'):t).then(t=>{t=t.replace(/^\uFEFF/,'');if(t.trim().length<20){toast('Arquivo vazio');return}
     $('colar').value=t;const n=t.split('\n').filter(l=>l.trim()).length-1;toast(f.name+': '+n+' linha(s)');lerColadoApp(t)}).catch(()=>toast('Não foi possível ler o arquivo'))});
