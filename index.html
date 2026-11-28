@@ -68,6 +68,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.5 "IBM Plex Mono",
 .folha>div{background:var(--sup);width:min(680px,100%);max-height:88vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px max(16px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-bottom))}
 .folha h2{margin:0 0 10px;font-size:18px}
 .menu{display:grid;gap:8px;margin-bottom:10px}.menu .b{justify-content:flex-start;width:100%;font-weight:500}
+.menu .bp{text-align:left;padding:8px 14px;gap:10px}.menu .bp span{display:grid;gap:1px}.menu .bp b{font-weight:600}.menu .bp small{font-size:12.5px;color:var(--texto3);font-weight:400}
 #toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);background:#1a1f26;color:#fff;padding:9px 15px;border-radius:10px;font-size:14.5px;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
 #toast.on{opacity:1}
 :focus-visible{outline:2px solid #e8590c;outline-offset:2px}
@@ -423,16 +424,20 @@ function enviar(){
 function folha(html){$('folha-c').innerHTML=html;$('folha').classList.add('on')}
 function fecha(){$('folha').classList.remove('on')}
 const linkPainel=()=>'https://coordenadorni2ad-fe-sedec.github.io/painel-mobilizacao/'+(S.cfg.url&&S.cfg.token?'#fonte='+encodeURIComponent(S.cfg.url)+'&cod='+encodeURIComponent(S.cfg.token):'');
+// quem usa cada prompt e o que ele cobre
+const QUEM_PROMPT={REDEC:['REDECs','boletim de mobilização operacional ou informe de município (registro e conhecimento)'],
+  CESTAD:['CESTAD e FE-SEDEC','ocorrências do SISGEO, deslocamentos de equipe e ajuda humanitária'],
+  CEMADEN:['CEMADEN-RJ','nível dos rios, chuva, rajadas de vento, temperatura máxima e umidade mínima'],
+  CGREE:['CGREE','energia elétrica: unidades sem energia e previsão de restabelecimento']};
+const botaoPrompt=k=>{const [quem,ass]=QUEM_PROMPT[k];return`<button class="b bp" data-a="${k==='REDEC'?'prompt':'prompt-org'}" data-p="${k}">🤖<span><b>Prompt ${esc(quem)}</b><small>${esc(ass)}</small></span></button>`};
 function menu(){folha(`<h2>Menu</h2><div class="menu">
-  ${ehOrgao()?`<button class="b" data-a="prompt-org" data-p="${esc(S.cfg.perfil)}">🤖 Copiar o prompt do ${esc(nomeOrgao())} para minha IA</button>`
-   :S.cfg.perfil==='FESEDEC'||S.cfg.perfil==='ADMIN'?`<button class="b" data-a="prompt">🤖 Prompt do boletim das REDECs</button><button class="b" data-a="prompt-org" data-p="CESTAD">🤖 Prompt de SISGEO, deslocamentos e ajuda humanitária</button><button class="b" data-a="prompt-org" data-p="CEMADEN">🤖 Prompt de rio, chuva, vento, temperatura e umidade</button><button class="b" data-a="prompt-org" data-p="CGREE">🤖 Prompt de energia elétrica</button>`
-   :`<button class="b" data-a="prompt">🤖 Copiar o prompt padrão para minha IA</button>`}
+  ${(ehOrgao()?[S.cfg.perfil]:ehAdm()?['REDEC','CESTAD','CEMADEN','CGREE']:['REDEC']).map(botaoPrompt).join('')}
   <button class="b" data-a="imprensa">🔗 Enviar link de imprensa ou rede social</button>
   <a class="b" href="${linkPainel()}" target="_blank" rel="noopener">📊 Abrir o painel</a>
   <button class="b" data-a="sync">⟳ Enviar o que está na fila</button>
   <button class="b" data-a="config">⚙️ Planilha e código de acesso</button>
   <button class="b" data-a="fechar">Fechar</button></div>
-  <p class="dica">Como usar: copie o prompt, cole na IA do seu celular (ChatGPT, Gemini, Claude…), dite ou cole os fatos lá, e traga a resposta pronta para cá. Colar de novo a mesma missão ou a mesma leitura atualiza o registro, não duplica.</p>`)}
+  <p class="dica">Cada prompt indica quem usa e o que ele cobre. Como usar: copie o prompt, cole na IA do seu celular (ChatGPT, Gemini, Claude…), dite ou cole os fatos lá, e traga a resposta pronta para cá. Colar de novo a mesma missão ou a mesma leitura atualiza o registro, não duplica.</p>`)}
 function config(){const c=S.cfg;folha(`<h2>Planilha e código de acesso</h2><form class="form" id="f-cfg">
   <label>Endereço do Apps Script<input name="url" type="url" value="${esc(c.url)}" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
   <label>Código de acesso<input name="token" type="password" value="${esc(c.token)}" autocomplete="off"></label>
