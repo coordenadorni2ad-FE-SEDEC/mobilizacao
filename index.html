@@ -254,11 +254,12 @@ function entender(texto,m){
 let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S){let v3=null;try{v3=JSON.parse(localStorage.getItem('mobop.v3'))}catch(e){}
   S={rs:[],del:[],cfg:{url:v3?.cfg?.url||'',token:v3?.cfg?.token||'',operador:v3?.cfg?.operador||'',redec:v3?.perfil?.redec||''}}}
-S.rs||=[];S.del||=[];S.cfg||={url:'',token:'',operador:'',redec:''};S.ls||=[];S.lsDel||=[];
+S.rs||=[];S.del||=[];S.cfg||={url:'',token:'',operador:'',redec:''};S.ls||=[];S.lsDel||=[];S.atq||=[];
 let guardaOk=true;
 function salvar(){try{localStorage.setItem(KEY,JSON.stringify(S));guardaOk=true}catch(e){guardaOk=false}}
 let ED=null; // registro em conferência (boletim de REDEC)
 let ED2=null; // lançamentos de órgão em conferência
+let ED3=null; // aviso de "todas as ocorrências atendidas"
 
 /* ---------- leitura do texto colado ---------- */
 const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'').slice(0,24)||'x';
@@ -336,12 +337,12 @@ function pack(R){const mid=R.id+'-m1';
     feridos:num(R.feridos),feridos_txt:R.feridos,desaparecidos:num(R.desaparec),desaparecidos_txt:R.desaparec,danos_materiais:R.danosMat,locais_afetados:R.locais,situacao_operacional:R.sitOp,evento:R.evento,cenario:R.cenario,texto_original:R.texto,
     ocorrencias:R.ocs.map((d,i)=>{const t=TIPOS.find(([re])=>re.test(norm(d)));return{id:R.id+'-o'+(i+1),tipo:t?t[1]:'',gravidade:t?t[2]:'',status:R.atend==='Sim'?'Atendida':'Pendente',descricao:d,lat:'',lon:''}})}]:[]}}
 let ocupado=false;
-const pendentes=()=>S.rs.filter(r=>r.rev>(r.srev||0)).length+S.del.length+S.ls.filter(r=>r.rev>(r.srev||0)).length+S.lsDel.length;
+const pendentes=()=>S.atq.length+S.rs.filter(r=>r.rev>(r.srev||0)).length+S.del.length+S.ls.filter(r=>r.rev>(r.srev||0)).length+S.lsDel.length;
 async function sync(manual){
   if(ocupado)return;
   if(!S.cfg.url||!S.cfg.token){if(manual)toast('Configure a planilha no menu ☰');topo();return}
   const sujas=S.rs.filter(r=>r.rev>(r.srev||0)),sujasL=S.ls.filter(r=>r.rev>(r.srev||0));
-  if(!sujas.length&&!S.del.length&&!sujasL.length&&!S.lsDel.length){if(manual)toast('Tudo já está na planilha');topo();return}
+  if(!sujas.length&&!S.del.length&&!sujasL.length&&!S.lsDel.length&&!S.atq.length){if(manual)toast('Tudo já está na planilha');topo();return}
   if(!navigator.onLine){if(manual)toast('Sem internet: fica na fila e sobe sozinho depois');topo();return}
   ocupado=true;topo();let falhas=0,erro='';
   const post=async b=>{const r=await fetch(S.cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({token:S.cfg.token,operador:S.cfg.operador},b))});const j=await r.json();if(!j.ok)throw new Error(j.erro||'recusado');return j};
@@ -353,8 +354,12 @@ async function sync(manual){
     try{const j=await post({acao:'lancar',lancamentos:lote.map(packL)});const rec={};(j.recusados||[]).forEach(x=>rec[x.id]=x.erro);
       lote.forEach((r,k)=>{if(rec[r.id]){r.erro=rec[r.id];falhas++;erro=r.erro}else if((j.aceitos||[]).includes(r.id)){r.srev=revs[k];r.erro=''}})}
     catch(e){falhas++;erro=e.message||'sem conexão';lote.forEach(r=>r.erro=erro)}}
+  // avisos de "todas as ocorrências atendidas" (depois dos boletins, para valer sobre eles)
+  const msgAt=[];
+  for(const a of S.atq.slice()){try{const j=await post({acao:'atender',municipio:a.municipio,data:a.data});S.atq=S.atq.filter(x=>x.id!==a.id);msgAt.push('✓ '+j.municipio+' em '+dataBR(j.data)+': '+(j.marcadas?j.marcadas+' ocorrência(s) marcada(s) como atendida(s)':'as ocorrências já estavam atendidas'))}
+    catch(e){if(/município|data|não há boletim|não é da REDEC|não altera/i.test(e.message||'')){S.atq=S.atq.filter(x=>x.id!==a.id);msgAt.push('⚠️ '+a.municipio+': '+e.message)}else{falhas++;erro=e.message||'sem conexão'}}}
   ocupado=false;salvar();topo();lista();
-  if(falhas)toast('Não foi para a planilha: '+erro);else if(manual||sujas.length||sujasL.length)toast('✓ Na planilha');
+  if(falhas)toast('Não foi para a planilha: '+erro);else if(msgAt.length)toast(msgAt.join(' · '));else if(manual||sujas.length||sujasL.length)toast('✓ Na planilha');
 }
 addEventListener('online',()=>sync(false));setInterval(()=>{if(pendentes())sync(false)},60000);
 
@@ -376,6 +381,7 @@ function telaColar(){
     <p class="dica">Cole o boletim de uma REDEC (mobilização ou informe) ou a resposta de um dos prompts dos órgãos (SISGEO, deslocamentos, ajuda humanitária, rio, chuva, energia). O app reconhece qual é.</p>`
     :`<h1>Colar boletim</h1>
     <p class="dica">Monte o boletim na sua IA com o prompt padrão (menu ☰) e cole aqui o texto inteiro. Serve para mobilização e para informe de município.</p>`}
+    ${ehOrgao()?'':`<p class="dica">Para avisar que as ocorrências de um município já foram atendidas, basta escrever aqui, por exemplo: <i>todas as ocorrências de Barra Mansa do dia 27/11 foram atendidas</i>.</p>`}
     <textarea id="colar" class="colar" placeholder="${ehOrgao()?'Cole aqui a resposta da IA…':'Cole aqui o boletim ou o informe…'}" aria-label="Texto colado"></textarea>
     <div class="acoes"><button class="b" data-a="colar-clip">📋 Colar</button><button class="b pri grande" data-a="ler">Ler e conferir →</button></div>
     <div class="acoes"><button class="b" data-a="imprensa">🔗 Enviar link de imprensa ou rede social</button></div>
@@ -421,7 +427,7 @@ function telaConferir(){
   <div class="rodape"><button class="b" data-a="cancelar">✕ Cancelar</button><button class="b ok" data-a="enviar">✓ Enviar para a planilha</button></div>`;
   $('main').scrollTop=0;
 }
-function render(){topo();ED?telaConferir():ED2?telaConfOrg():telaColar()}
+function render(){topo();ED?telaConferir():ED2?telaConfOrg():ED3?telaAtender():telaColar()}
 function enviar(){
   if(!ED.mun){toast('Escolha o município');return}if(!ED.redec){toast('Escolha a REDEC');return}
   const id=ED._id||chave(ED),i=S.rs.findIndex(r=>r.id===id),ant=i>=0?S.rs[i]:null;
@@ -651,6 +657,7 @@ const ehBoletim=t=>/MOBILIZA[ÇC][ÃA]O\s+OPERACIONAL|PARA\s+REGISTRO\s+E\s+CONH
 function lerColadoApp(t){
   const pf=S.cfg.perfil;
   if(pf==='PAINEL'){toast('Este código é só de leitura (painel)');return}
+  if(!ehOrgao()&&ehAtender(t)){ED3={frase:t,municipio:munOficial(t),data:dataDaFrase(t)};ED3.semData=!ED3.data;render();return}
   if(pf==='REDEC'||!pf){ED=ler(t);render();return}
   if(ehAdm()&&ehBoletim(t)){ED=ler(t);render();return}
   if(ehOrgao()&&ehBoletim(t)){toast('Isso é um boletim de REDEC. O código do '+nomeOrgao()+' lança só os dados do órgão.');return}
@@ -784,6 +791,41 @@ const LINK_PROMPT=`
 Se houver matérias de imprensa ou postagens em redes sociais sobre a situação, acrescente uma linha para cada uma no formato:
 LINK: endereço | título | fonte`;
 
+/* ---------- "todas as ocorrências atendidas": só muda a situação, não cria boletim ---------- */
+const isoD=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const ehAtender=t=>{const n=norm(t);return t.length<400&&!/#\s*dados/i.test(t)&&!ehBoletim(t)&&/ocorr/.test(n)&&/atendid/.test(n)&&/\b(todas|todos|ja foram|foram|estao)\b/.test(n)&&!/\bnao (foram|estao)\b/.test(n)};
+function dataDaFrase(t){const n=norm(t),h=new Date();
+  if(/\banteontem\b/.test(n)){h.setDate(h.getDate()-2);return isoD(h)}
+  if(/\bontem\b/.test(n)){h.setDate(h.getDate()-1);return isoD(h)}
+  if(/\bhoje\b/.test(n))return isoD(h);
+  const m=n.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if(m){const y=m[3]?(m[3].length===2?2000+ +m[3]:+m[3]):h.getFullYear(),d=new Date(y,+m[2]-1,+m[1]);if(!m[3]&&d>h)d.setFullYear(y-1);return isNaN(d)?'':isoD(d)}
+  const m2=n.match(/\bdia (\d{1,2})\b/);if(m2){const d=new Date(h.getFullYear(),h.getMonth(),+m2[1]);if(d>h)d.setMonth(d.getMonth()-1);return isoD(d)}
+  return''}
+function telaAtender(){
+  const E=ED3,rm=REDEC_DE(E.municipio),fora=S.cfg.perfil==='REDEC'&&E.municipio&&rm&&String(rm)!==String(S.cfg.redec);
+  $('main').innerHTML=`<section class="card">
+    <div class="cab"><span class="tag">✅ Ocorrências atendidas</span></div>
+    <p class="dica" style="font-style:italic">"${esc(E.frase.trim())}"</p>
+    ${!E.data?`<ul class="avisos"><li><b>A frase não diz a data.</b> Qual é a data das ocorrências que foram atendidas?</li></ul>`:''}
+    ${!E.municipio?`<ul class="avisos"><li>Município não identificado. Escolha na lista.</li></ul>`:''}
+    ${fora?`<ul class="avisos"><li>${esc(E.municipio)} é da REDEC ${rm}. O seu código só altera municípios da REDEC ${esc(S.cfg.redec)}.</li></ul>`:''}
+    <div class="campos"><label class="f">Município${selMun('data-at="municipio"',E.municipio)}</label>
+      <label class="f">Data das ocorrências<input type="date" data-at="data" value="${esc(E.data)}" max="${isoD(new Date())}" ${E.semData?'autofocus':''}></label></div>
+    <p class="dica" style="margin-top:10px">${E.municipio&&E.data?`Vai marcar como <b>atendidas</b> todas as ocorrências de <b>${esc(E.municipio)}</b> nos boletins de <b>${esc(dataBR(E.data))}</b>.`:'Escolha o município e a data.'} Desalojados, desabrigados, SE e o restante do boletim não mudam, e nenhum boletim novo é criado.</p>
+  </section>
+  <div class="rodape"><button class="b" data-a="cancelar-at">✕ Cancelar</button><button class="b ok" data-a="confirmar-at">✓ Confirmar</button></div>`;
+  $('main').scrollTop=0;if(E.semData)setTimeout(()=>document.querySelector('[data-at=data]')?.focus(),50);
+}
+function confirmarAt(){const E=ED3;
+  if(!E.municipio){toast('Escolha o município');return}if(!E.data){toast('Informe a data das ocorrências');document.querySelector('[data-at=data]')?.focus();return}
+  if(E.data>isoD(new Date())){toast('A data não pode ser no futuro');return}
+  const rm=REDEC_DE(E.municipio);if(S.cfg.perfil==='REDEC'&&String(rm)!==String(S.cfg.redec)){toast(E.municipio+' não é da sua REDEC');return}
+  S.atq.push({id:uid(),municipio:E.municipio,data:E.data});
+  S.rs.forEach(r=>{if(r.mun===E.municipio&&r.data===E.data)r.atend='Sim'}); // a cópia deste aparelho também fica "Sim"
+  ED3=null;salvar();render();toast(S.cfg.url?(navigator.onLine?'Enviando…':'Sem sinal: fica na fila'):'Configure a planilha no menu ☰');sync(false);
+}
+
 /* ---------- eventos ---------- */
 document.addEventListener('submit',e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));
   if(e.target.id==='f-cfg'){const ant=S.cfg;S.cfg={url:f.url.trim().replace(/(\/exec)(?:https?:.*)$/,'$1'),token:f.token.trim(),operador:f.operador.trim(),redec:f.redec};
@@ -793,6 +835,8 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=Object.fromEnt
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==='ler'){const t=$('colar').value.trim();if(t.length<20){toast('Cole o texto primeiro');return}lerColadoApp(t)}
   else if(a==='enviar-org')enviarOrg();
+  else if(a==='confirmar-at')confirmarAt();
+  else if(a==='cancelar-at'){ED3=null;render()}
   else if(a==='cancelar-org'){ED2=null;render()}
   else if(a==='tirar'){ED2.itens.splice(+b.dataset.i,1);if(!ED2.itens.length){ED2=null;render();toast('Nada para enviar')}else telaConfOrg()}
   else if(a==='ver-l')verL(id);
@@ -814,7 +858,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='sync'){fecha();sync(true)}
   else if(a==='fechar')fecha();
 });
-function editarCampo(e){if(e.target.dataset?.ci!==undefined){editarOrg(e);return}const k=e.target.dataset?.k;if(!k||!ED)return;const v=e.target.value;if(e.target.tagName==='SELECT')e.target.classList.toggle('vazio',!v);
+function editarCampo(e){if(e.target.dataset?.ci!==undefined){editarOrg(e);return}
+  if(e.target.dataset?.at&&ED3){ED3[e.target.dataset.at]=e.target.value;if(e.type==='change')telaAtender();return}const k=e.target.dataset?.k;if(!k||!ED)return;const v=e.target.value;if(e.target.tagName==='SELECT')e.target.classList.toggle('vazio',!v);
   ED[k]=k==='ocs'?v.split('\n').map(s=>s.trim()).filter(Boolean):v;
   if(e.type==='change'&&['tipo','mun','redec'].includes(k)){if(k==='mun'&&!ED.redec)ED.redec=String(REDEC_DE(v));if(k==='tipo'){ED.status=v==='Informe'?'Informe':'Ativa'}const y=$('main').scrollTop;telaConferir();$('main').scrollTop=y}}
 document.addEventListener('input',editarCampo);document.addEventListener('change',editarCampo);
