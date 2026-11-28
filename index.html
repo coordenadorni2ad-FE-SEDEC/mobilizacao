@@ -269,7 +269,7 @@ const semAst=t=>t.replace(/\*\*?([^*\n]+?)\*\*?/g,'$1');
 function limpar(t){return String(t||'').replace(/\r/g,'').replace(/^\s*```[a-z]*\s*$/gim,'').replace(/\n{3,}/g,'\n\n').trim()}
 function separar(t){const L=t.split('\n');const i=L.findIndex(l=>/^\W*(#\s*dados|dados para (a )?planilha)\b/i.test(semAst(l)));
   return i<0?{corpo:t.trim(),dados:''}:{corpo:L.slice(0,i).join('\n').replace(/\s+$/,''),dados:L.slice(i+1).join('\n')}}
-const CHAVES=[[/^tipo/,'tipo'],[/^redec/,'redec'],[/^data/,'data'],[/^(hora|horario)/,'hora'],[/^(vtr|viatura)/,'vtr'],[/^equipe/,'equipe'],[/^munic/,'mun'],[/^(locais|localidade|bairro)/,'locais'],[/^evento/,'evento'],[/^cobrade/,'cobrade'],[/^desabrig/,'desabrig'],[/^desaloj/,'desaloj'],[/^afetad/,'afet'],[/^obito/,'obitos'],[/^ferid/,'feridos'],[/^desaparec/,'desaparec'],[/^pontos? de apoio/,'apoio'],[/^abrigo/,'abrigos'],[/^danos/,'danosMat'],[/atendid/,'atend'],[/^ocorr/,'ocs'],[/^(se|situacao de emergencia)\b/,'se'],[/^ajuda/,'ajuda'],[/^situacao atual/,'atual'],[/^(situacao operacional|acoes)/,'sitOp'],[/^cenario/,'cenario'],[/^status/,'status'],[/^fonte/,'fonte']];
+const CHAVES=[[/^sisgeo vinc|^vinculad[ao] (a|ao) (evento )?sisgeo/,'sgv'],[/^(evento sisgeo|n\W{0,2}\s*(do\s+)?evento sisgeo)/,'sge'],[/^(ocorrencia sisgeo|n\W{0,2}\s*(da\s+)?ocorrencia sisgeo)/,'sgo'],[/^tipo/,'tipo'],[/^redec/,'redec'],[/^data/,'data'],[/^(hora|horario)/,'hora'],[/^(vtr|viatura)/,'vtr'],[/^equipe/,'equipe'],[/^munic/,'mun'],[/^(locais|localidade|bairro)/,'locais'],[/^evento/,'evento'],[/^cobrade/,'cobrade'],[/^desabrig/,'desabrig'],[/^desaloj/,'desaloj'],[/^afetad/,'afet'],[/^obito/,'obitos'],[/^ferid/,'feridos'],[/^desaparec/,'desaparec'],[/^pontos? de apoio/,'apoio'],[/^abrigo/,'abrigos'],[/^danos/,'danosMat'],[/atendid/,'atend'],[/^ocorr/,'ocs'],[/^(se|situacao de emergencia)\b/,'se'],[/^ajuda/,'ajuda'],[/^situacao atual/,'atual'],[/^(situacao operacional|acoes)/,'sitOp'],[/^cenario/,'cenario'],[/^status/,'status'],[/^fonte/,'fonte']];
 const NUMERICOS=['desabrig','desaloj','afet','obitos','feridos','desaparec','apoio','abrigos'];
 const dataISO=v=>{const d=String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);return d?(d[3].length===2?'20'+d[3]:d[3])+'-'+pad(+d[2])+'-'+pad(+d[1]):''};
 const horaHM=v=>{const x=String(v).match(/(\d{1,2})\s*[:h]\s*(\d{2})?/);return x&&+x[1]<24?pad(+x[1])+':'+pad(+(x[2]||0)):''};
@@ -281,7 +281,7 @@ function ler(bruto){
   const R={tipo:/mobiliza[cç][aã]o\s+operacional/i.test(c)||/^\W*VTR\s*:/im.test(c)?'Mobilização':'Informe',
     redec:'',data:I.data,hora:I.hora,vtr:'',equipe:'',mun:I.mun,locais:I.locais,evento:I.evento,cobrade:I.cobrade,cenario:I.cenario,ocs:I.ocs.slice(),
     desabrig:I.desabrig,desaloj:I.desaloj,afet:I.afet,obitos:I.obitos,feridos:I.feridos,desaparec:I.desaparec,apoio:I.apoio,abrigos:I.abrigos,
-    danosMat:I.danosMat,atend:I.atend,se:I.se,ajuda:I.ajuda,sitOp:I.sitOp,atual:'',status:'',fonte:I.fonte,linha:[],texto:corpo,comDados:!!dados.trim()};
+    danosMat:I.danosMat,atend:I.atend,sgv:'',sge:'',sgo:'',se:I.se,ajuda:I.ajuda,sitOp:I.sitOp,atual:'',status:'',fonte:I.fonte,linha:[],texto:corpo,comDados:!!dados.trim()};
   const lin=c.split('\n');
   const rx=c.match(/REDEC\s*(\d{1,2})\b/i);if(rx&&REDECS[+rx[1]])R.redec=String(+rx[1]);
   const g=re=>{const m=c.match(re);return m?m[1].trim().replace(/[.;]\s*$/,''):''};
@@ -305,9 +305,10 @@ function ler(bruto){
     else if(k==='mun')R.mun=munOficial(v)||cap(v);
     else if(k==='ocs')R.ocs=v.split(/\s*[;|]\s*/).map(s=>s.replace(/^\d+[.)]\s*/,'').trim()).filter(s=>s.length>2).map(s=>ponto(cap(s)));
     else if(NUMERICOS.includes(k))R[k]=/^(nao|sem|nenhum|zero)\b/.test(norm(v))?'0':v;
-    else if(k==='se')R.se=seNorm(v);else if(k==='ajuda')R.ajuda=simNao(v);else if(k==='atend')R.atend=simNao(v);
+    else if(k==='se')R.se=seNorm(v);else if(k==='ajuda')R.ajuda=simNao(v);else if(k==='atend')R.atend=simNao(v);else if(k==='sgv')R.sgv=simNao(v);
     else if(k==='status')R.status=/encerr|finaliz|conclu/.test(norm(v))?'Encerrada':'Ativa';
     else R[k]=v}
+  if((R.sge||R.sgo)&&!R.sgv)R.sgv='Sim';
   R.locais=[...new Map(String(R.locais||'').split(/\s*[,;]\s*/).filter(Boolean).map(s=>[norm(s),s])).values()].join(', ');
   if(!R.redec)R.redec=String(REDEC_DE(R.mun)||S.cfg.redec||'');
   if(R.tipo==='Informe'){R.vtr='';R.equipe='';R.status='Informe';if(!R.atual)R.atual=R.sitOp}
@@ -330,6 +331,7 @@ function avisos(R){const a=[];
 const num=x=>{const s=String(x??'');const r=s.match(/(\d+)/);return r?+r[1]:null};
 function pack(R){const mid=R.id+'-m1';
   return{id:R.id,tipo:R.tipo,redec:+R.redec,redec_nome:REDECS[R.redec]?.[0]||'',data:R.data,vtr:R.vtr,equipe:R.equipe,saida:R.linha[0]?.hora||R.hora,destino:R.mun,cobrade:R.cobrade,hora_atualizacao:R.hora,situacao_atual:R.atual||R.sitOp,status:R.status,lat:'',lon:'',boletim:R.texto,
+  sisgeo_vinculado:R.sgv||'',sisgeo_evento:R.sge||'',sisgeo_ocorrencia:R.sgo||'',
   linha:R.linha.map((l,i)=>({ordem:i+1,hora:l.hora,texto:l.texto})),
   municipios:R.mun?[{id:mid,municipio:R.mun,redec_municipio:REDEC_DE(R.mun),bairro:'',rua:'',cobrade:R.cobrade,atendidas:R.atend,pendencias:'',
     desabrigados:num(R.desabrig),desabrigados_txt:R.desabrig,desalojados:num(R.desaloj),desalojados_txt:R.desaloj,afetados:num(R.afet),afetados_txt:R.afet,obitos:num(R.obitos),obitos_txt:R.obitos,
@@ -400,10 +402,10 @@ function lista(){const el=$('lista');if(!el)return;
     if(l)return`<button class="item" data-a="ver-l" data-id="${esc(r.id)}"><span class="ic">${ICONE_T[r.tipo]||'📈'}</span><span class="tx"><b>${esc(r.municipio||(r.extra&&r.extra.estado?'Estado (todos)':'Município?'))}</b><small>${esc(r.orgao)} · ${esc(ROT_T[r.tipo]||r.tipo)} · ${esc(dmhm(r.hora))}${resumoL(r)?' · '+esc(resumoL(r)):''}</small></span><span class="st ${c}">${t}</span></button>`;
     return`<button class="item" data-a="ver" data-id="${esc(r.id)}"><span class="ic">${icone(r)}</span><span class="tx"><b>${esc(r.mun||'Município?')}</b><small>REDEC ${esc(r.redec)} · ${esc(dm(r.data))} · ${esc(r.hora)}${r.v>1?' · versão '+r.v:''}${r.tipo==='Mobilização'&&r.status==='Encerrada'?' · encerrada':''}</small></span><span class="st ${c}">${t}</span></button>`}).join('');
 }
-const OPC={se:['','Não','Sim – SE Nível I','Sim – SE Nível II','Sim','Em avaliação'],ajuda:['','Não','Sim','Em avaliação'],atend:['','Sim','Não']};
+const OPC={sgv:['','Sim','Não'],se:['','Não','Sim – SE Nível I','Sim – SE Nível II','Sim','Em avaliação'],ajuda:['','Não','Sim','Em avaliação'],atend:['','Sim','Não']};
 const CAMPOS_ED=[['tipo','Tipo','tipo'],['redec','REDEC','redec'],['data','Data','date'],['hora','Hora','time'],['mun','Município','mun','f'],['vtr','VTR','text','','mob'],['status','Status','status','','mob'],['equipe','Equipe','text','f','mob'],['locais','Locais afetados','text','f'],['evento','Evento'],['cobrade','COBRADE'],
   ['desabrig','Desabrigados'],['desaloj','Desalojados'],['afet','Afetados'],['obitos','Óbitos'],['feridos','Feridos'],['desaparec','Desaparecidos'],['apoio','Pontos de apoio'],['abrigos','Abrigos'],
-  ['se','Situação de Emergência','opc'],['ajuda','Ajuda humanitária','opc'],['atend','Ocorrências atendidas?','opc'],['ocs','Ocorrências (uma por linha)','area','f'],['danosMat','Danos materiais','area','f'],['atual','Situação atual','area','f'],['fonte','Fonte','text','f']];
+  ['se','Situação de Emergência','opc'],['ajuda','Ajuda humanitária','opc'],['atend','Ocorrências atendidas?','opc'],['sgv','Vinculada a evento SISGEO?','opc'],['sge','Nº do evento SISGEO'],['sgo','Nº da(s) ocorrência(s) SISGEO'],['ocs','Ocorrências (uma por linha)','area','f'],['danosMat','Danos materiais','area','f'],['atual','Situação atual','area','f'],['fonte','Fonte','text','f']];
 function campo([k,rot,tp='text',larg='',so]){
   if(so==='mob'&&ED.tipo!=='Mobilização')return'';
   const v=k==='ocs'?ED.ocs.join('\n'):ED[k]??'',cl=larg?' class="f"':'';let inp;
@@ -443,13 +445,14 @@ function fecha(){$('folha').classList.remove('on')}
 const linkPainel=()=>'https://coordenadorni2ad-fe-sedec.github.io/painel-mobilizacao/'+(S.cfg.url&&S.cfg.token?'#fonte='+encodeURIComponent(S.cfg.url)+'&cod='+encodeURIComponent(S.cfg.token):'');
 // quem usa cada prompt e o que ele cobre
 const QUEM_PROMPT={REDEC:['REDECs','boletim de mobilização operacional ou informe de município (registro e conhecimento)'],
-  CESTAD:['CESTAD e FE-SEDEC','ocorrências do SISGEO, deslocamentos de equipe e ajuda humanitária'],
+  CESTAD:['Resposta (CESTAD e FE-SEDEC)','deslocamentos de equipe e ajuda humanitária'],
+  SISGEO:['SISGEO (CESTAD, FE-SEDEC, NI²AD e REDECs)','ocorrências do SISGEO, com vínculo opcional a uma saída ou informe da REDEC. As linhas da aba do SISGEO também podem ser coladas direto'],
   CEMADEN:['CEMADEN-RJ','nível dos rios, chuva, rajadas de vento, temperatura máxima e umidade mínima'],
   RIOS:['Rios (CEMADEN-RJ e FE-SEDEC)','nível por estação com todas as cotas, lido no INEA, no SGB/SACE ou na ANA'],
   CGREE:['CGREE','energia elétrica por distribuidora: UCs sem energia, % e previsão. A planilha da CGREE também pode ser colada direto, sem IA']};
 const botaoPrompt=k=>{const [quem,ass]=QUEM_PROMPT[k];return`<button class="b bp" data-a="${k==='REDEC'?'prompt':'prompt-org'}" data-p="${k}">🤖<span><b>Prompt ${esc(quem)}</b><small>${esc(ass)}</small></span></button>`};
 function menu(){folha(`<h2>Menu</h2><div class="menu">
-  ${(ehOrgao()?(S.cfg.perfil==='CEMADEN'?['CEMADEN','RIOS']:[S.cfg.perfil]):ehAdm()?['REDEC','CESTAD','CEMADEN','RIOS','CGREE']:['REDEC']).map(botaoPrompt).join('')}
+  ${(ehOrgao()?(S.cfg.perfil==='CEMADEN'?['CEMADEN','RIOS']:S.cfg.perfil==='CESTAD'?['SISGEO','CESTAD']:[S.cfg.perfil]):ehAdm()?['REDEC','SISGEO','CESTAD','CEMADEN','RIOS','CGREE']:['REDEC','SISGEO']).map(botaoPrompt).join('')}
   <button class="b" data-a="imprensa">🔗 Enviar link de imprensa ou rede social</button>
   <a class="b" href="${linkPainel()}" target="_blank" rel="noopener">📊 Abrir o painel</a>
   <button class="b" data-a="sync">⟳ Enviar o que está na fila</button>
@@ -577,6 +580,9 @@ OCORRÊNCIAS: [separadas por ponto e vírgula]
 OCORRÊNCIAS ATENDIDAS: Sim ou Não
 SE: Não / Sim – Nível I / Sim – Nível II / Em avaliação
 AJUDA HUMANITÁRIA: Sim / Não / Em avaliação
+SISGEO VINCULADO: Sim ou Não
+EVENTO SISGEO: [nº do evento, se houver]
+OCORRÊNCIA SISGEO: [nº da ocorrência, ex.: C20260012345; se mais de uma, separe por ponto e vírgula]
 SITUAÇÃO ATUAL:
 STATUS: Ativa ou Encerrada
 FONTE:
@@ -589,9 +595,9 @@ Se entendeu, responda só "Pronto. Pode mandar os fatos." e aguarde.`;
 
 /* ---------- órgãos: CEMADEN-RJ, CGREE, CESTAD e FE-SEDEC ---------- */
 const NOME_ORG={CEMADEN:'CEMADEN-RJ',CGREE:'CGREE',CESTAD:'CESTAD',FESEDEC:'FE-SEDEC',ADMIN:'NI²AD',PAINEL:'Painel (só leitura)'};
-const TIPOS_PERFIL={CEMADEN:['rio','chuva','vento','tempo','imprensa'],CGREE:['energia','imprensa'],CESTAD:['sisgeo','resposta','imprensa'],REDEC:['imprensa'],PAINEL:[]};
+const TIPOS_PERFIL={CEMADEN:['rio','chuva','vento','tempo','imprensa'],CGREE:['energia','imprensa'],CESTAD:['sisgeo','resposta','imprensa'],REDEC:['imprensa','sisgeo'],PAINEL:[]};
 const TODOS_T=['rio','chuva','vento','tempo','energia','sisgeo','resposta','imprensa'];
-const ROT_T={rio:'Rio',chuva:'Chuva',vento:'Rajada de vento',tempo:'Temperatura e umidade',energia:'Energia',sisgeo:'Ocorrências SISGEO',resposta:'Resposta',imprensa:'Imprensa'};
+const ROT_T={rio:'Rio',chuva:'Chuva',vento:'Rajada de vento',tempo:'Temperatura e umidade',energia:'Energia',sisgeo:'Ocorrência SISGEO',resposta:'Resposta',imprensa:'Imprensa'};
 const ICONE_T={rio:'🌊',chuva:'🌧️',vento:'💨',tempo:'🌡️',energia:'⚡',sisgeo:'📋',resposta:'🚚',imprensa:'📰'};
 const TIPOS_SISGEO=['Alagamento','Inundação','Enxurrada','Deslizamento','Queda de árvore','Desabamento ou destelhamento','Vias interditadas','Imóveis danificados ou interditados','Outros'];
 const CAT_RESP=['Ajuda humanitária','Deslocamento de equipe','Recurso financeiro','Material ou equipamento','Outro'];
@@ -621,7 +627,7 @@ const CH_COLAR=[[/^munic/,'mun'],[/^data$/,'data'],[/^(hora|horario)/,'hora'],[/
   [/^(codigo|cod\.?)\b/,'codigo'],[/^fonte/,'fonte'],[/^estac|^pluviometro/,'estacao'],
   [/^(rajada|vento)/,'rajada'],[/^temperatura/,'tmax'],[/^umidade/,'umin'],
   [/^chuva.*(24|acumul)|^acumulad/,'acum24'],[/^chuva/,'chuva'],[/^(%|percent|porcent)/,'pct'],[/^(distribuidora|concessionaria)/,'dist'],[/unidades.*sem energia|^ucs?\b|sem energia/,'ucs'],[/^previs/,'prev'],
-  [/^alagament/,'s:Alagamento'],[/^inundac/,'s:Inundação'],[/^enxurrad/,'s:Enxurrada'],[/^deslizament|^movimento de massa/,'s:Deslizamento'],[/^queda.*arvore|^arvore/,'s:Queda de árvore'],[/^destelhament|^desabament/,'s:Desabamento ou destelhamento'],[/^vias? interditad|^interdic.*via/,'s:Vias interditadas'],[/^imove/,'s:Imóveis danificados ou interditados'],[/^outr/,'s:Outros'],[/^total.*(ocorr|sisgeo)/,'s_total'],
+  [/^(n\W{0,2}\s*(do\s+)?evento|id ?evento|evento sisgeo)/,'sgev'],[/^(n\W{0,2}\s*(da\s+)?ocorrencia|numero( da ocorrencia)?|ocorrencia( sisgeo)?$)/,'sgnum'],[/^subtipo/,'sgsub'],[/^tipo/,'sgtipo'],[/^endereco/,'sgend'],[/^(coordenadas|posicao)/,'sgpos'],[/^situacao/,'sgsit'],[/^vitimas/,'sgvit'],
   [/^resposta|^ajuda humanitaria|^deslocamento|^recurso|^material/,'resp'],
   [/^(link|imprensa|rede social|reportagem|materia)/,'link'],[/^(observ|obs)/,'obs']];
 function lerDados(txt){
@@ -651,8 +657,7 @@ function lerDados(txt){
     if(K.rajada!==undefined)itens.push({...base,tipo:'vento',valor:numDec(K.rajada),unidade:'km/h',extra:{estacao:K.estacao||''}});
     if(K.tmax!==undefined||K.umin!==undefined)itens.push({...base,tipo:'tempo',valor:numDec(K.tmax||''),unidade:'°C',extra:{tmax:numDec(K.tmax||''),umin:numDec(K.umin||''),estacao:K.estacao||''}});
     if(K.ucs!==undefined)itens.push({...base,tipo:'energia',valor:numC(K.ucs),unidade:'UC',texto:[K.obs,K.prev?'Previsão: '+K.prev:''].filter(Boolean).join(' · '),extra:{distribuidora:K.dist||'',pct:numDec(K.pct||'')}});
-    const pt={};Object.keys(K).filter(k=>k.startsWith('s:')).forEach(k=>{const v=numC(K[k]);if(v!=='')pt[k.slice(2)]=v});
-    if(Object.keys(pt).length){const tot=K.s_total!==undefined?numC(K.s_total):Object.entries(pt).filter(([k])=>!/^Vias|^Imóveis/.test(k)).reduce((s,[,v])=>s+(+v||0),0);itens.push({...base,tipo:'sisgeo',valor:tot,texto:K.obs||'',extra:{por_tipo:pt}})}
+    if(K.sgnum!==undefined||K.sgtipo!==undefined){const ps=lerPos(K.sgpos);itens.push({...base,tipo:'sisgeo',valor:'',texto:K.obs||'',extra:{numero:K.sgnum||'',evento:K.sgev||'',classe:classeSg(K.sgtipo||'',K.sgsub||'')||'Outro',subtipo:K.sgsub||'',endereco:K.sgend||'',situacao:K.sgsit||'',vitimas:numC(K.sgvit||'')||0,lat:ps[0],lon:ps[1],missao_id:''}})}
     g.resp.forEach(x=>{const p=x.v.split(/\s*[;|]\s*/);const cat=x.cat||CAT_RESP.find(c=>norm(p[0]).includes(norm(c).split(' ')[0]))||'Outro';const rest=x.cat?p:p.slice(1);
       const st=ST_RESP.find(s=>rest.some(q=>norm(q).startsWith(norm(s).split(' ')[0])))||'Solicitado';const resto=rest.filter(q=>!ST_RESP.some(s=>norm(q).startsWith(norm(s).split(' ')[0])));
       itens.push({...base,tipo:'resposta',texto:resto[0]||x.v,extra:{categoria:cat,status:st,quantidade:resto.slice(1).join(' · ')}})});
@@ -706,19 +711,52 @@ function lerTabelaEnergia(t){
     return{tipo:'energia',municipio:est?'':munOf(r[iM]),munTxt:r[iM],hora:isoLocal(q),semHora:!m,valor:numC(r[iU]),unidade:'UC',texto:iO>=0?r[iO]:'',
       extra:Object.assign({distribuidora:iD>=0?r[iD]:'',pct:iP>=0?numDec(r[iP]||''):'',fonte:iF>=0?r[iF]:''},est?{estado:true}:{})}});
 }
+/* ---------- ocorrências do SISGEO: sempre vinculadas a um registro de REDEC ---------- */
+const CLASSES_SG=['Alagamento','Inundação','Deslizamento','Ameaça de deslizamento','Desabamento','Ameaça de desabamento','Queda de árvore','Risco de queda de árvore','Outro'];
+function classeSg(tipo,sub){const t=norm(tipo),s2=norm(sub),x=CLASSES_SG.find(c=>norm(c)===t.trim());if(x)return x;
+  if(/inundac|alagament/.test(t))return/inundac/.test(s2)||(/inundac/.test(t)&&!/alagament/.test(t))?'Inundação':'Alagamento';
+  if(/desliza|desaba/.test(t)){if(/ameaca de desliza/.test(s2))return'Ameaça de deslizamento';if(/desliza/.test(s2)||(!s2&&/desliza/.test(t)&&!/desaba/.test(t)))return'Deslizamento';if(/ameaca de desaba/.test(s2))return'Ameaça de desabamento';if(/desaba|marquise/.test(s2+t))return'Desabamento';return'Outro'}
+  if(/arvore/.test(t))return/risco/.test(s2+t)?'Risco de queda de árvore':'Queda de árvore';return''}
+function lerPos(v){const s2=String(v||'').trim();if(!s2)return['',''];let p=s2.split(/\s*;\s*|,\s+|\s+/);if(p.length<2)p=s2.split(',');if(p.length===4)p=[p[0]+'.'+p[1],p[2]+'.'+p[3]];
+  const a=parseFloat(String(p[0]).replace(',','.')),b=parseFloat(String(p[1]).replace(',','.'));return isFinite(a)&&isFinite(b)&&Math.abs(a)<=90?[a,b]:['','']}
+// linhas copiadas da aba do SISGEO (Ocorrência, Data Ocorrência, Tipo, Subtipo, Endereço, Posição, Situação, Município…)
+function lerTabelaSisgeo(t){const T=linhasTabela(t);if(!T)return null;const cab=T[0].map(c=>norm(c)),col=re=>cab.findIndex(c=>re.test(c));
+  const iEv=col(/^id ?evento/),iN=col(/^ocorrencia$/),iD=col(/^data ocorrencia|^data$/),iT=col(/^tipo$/),iS=col(/^subtipo/),iE=col(/^endereco/),iP=col(/^posicao|^coordenadas/),iSi=col(/^situacao/),iM=col(/^municipio/),iV=col(/^vitimas/),iX=col(/^motivo da exclusao/);
+  if(iT<0||iM<0||(iN<0&&iS<0))return null;let ign=0;
+  const it=T.slice(1).filter(r=>r[iM]).map(r=>{if(iX>=0&&r[iX]){ign++;return null}const cl=classeSg(r[iT],iS>=0?r[iS]:'');if(!cl||cl==='Outro'&&!/desliza|desaba/.test(norm(r[iT]))){ign++;return null}
+    let q=new Date();const m=String(r[iD]||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\D+(\d{1,2}):(\d{2})/);if(m)q=new Date(+m[3],+m[2]-1,+m[1],+m[4],+m[5]);const ps=lerPos(iP>=0?r[iP]:'');
+    return{tipo:'sisgeo',municipio:munOf(r[iM]),munTxt:r[iM],hora:isoLocal(q),semHora:!m,valor:'',texto:'',extra:{numero:iN>=0?r[iN]:'',evento:iEv>=0?r[iEv]:'',classe:cl,subtipo:iS>=0?r[iS]:'',endereco:iE>=0?r[iE]:'',situacao:iSi>=0?r[iSi]:'',vitimas:iV>=0?numC(r[iV])||0:0,lat:ps[0],lon:ps[1],missao_id:''}}}).filter(Boolean);
+  it.ignoradas=ign;return it}
+const ehSisgeo=t=>!!lerTabelaSisgeo(t)||(/#\s*dados/i.test(t)&&/ocorr[eê]ncia\s+sisgeo|n\W{0,2}\s*da\s+ocorr/i.test(t)&&!ehBoletim(t));
+// registros de REDEC (mobilização ou informe) para vincular: planilha + os deste aparelho
+let MIS={t:0,lista:[],erro:''};
+async function carregarMissoes(forcar){
+  if(!forcar&&Date.now()-MIS.t<120000&&MIS.lista.length)return;
+  try{const r=await fetch(S.cfg.url+(S.cfg.url.includes('?')?'&':'?')+'t='+encodeURIComponent(S.cfg.token)+'&so=missoes&_='+Date.now(),{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'');MIS={t:Date.now(),lista:j.missoes||[],erro:''}}
+  catch(e){MIS.erro='Não foi possível buscar os registros das REDECs ('+(e.message||'sem conexão')+').'}
+}
+function opcoesMissao(mun){const loc=S.rs.map(r=>({id:r.id,redec:+r.redec,tipo:r.tipo,data:r.data,hora:r.hora,vtr:r.vtr,municipios:[r.mun],sisgeo_evento:r.sge||'',sisgeo_ocorrencia:r.sgo||''}));
+  const todas=[...loc,...MIS.lista.filter(m=>!loc.some(l=>l.id===m.id))].filter(m=>(S.cfg.perfil!=='REDEC'||String(m.redec)===String(S.cfg.redec))&&(!mun||m.municipios.includes(mun)));
+  return todas.sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora))}
+const rotMissao=m=>(m.tipo==='Informe'?'📨 Informe':'🚨 Mobilização')+' · REDEC '+m.redec+' · '+dm(m.data)+(m.hora?' '+m.hora:'')+(m.vtr?' · '+m.vtr:'')+' · '+m.municipios.join(', ');
+// vínculo opcional: só sugere quando o boletim da REDEC citou o mesmo nº de ocorrência ou de evento
+function autoVinculo(x){if(x.extra.missao_id)return;const n=norm(x.extra.numero||''),ev=norm(x.extra.evento||'');if(!n&&!ev)return;
+  const m=opcoesMissao(x.municipio).find(m=>(n&&norm(m.sisgeo_ocorrencia||'').includes(n))||(ev&&norm(m.sisgeo_evento||'')===ev));if(m)x.extra.missao_id=m.id}
 const ehBoletim=t=>/MOBILIZA[ÇC][ÃA]O\s+OPERACIONAL|PARA\s+REGISTRO\s+E\s+CONHECIMENTO|^\W*TIPO\s*:\s*\**\s*(Mobiliza|Inform)/im.test(t);
 function lerColadoApp(t){
   const pf=S.cfg.perfil;
   if(pf==='PAINEL'){toast('Este código é só de leitura (painel)');return}
   if(!ehOrgao()&&ehAtender(t)){ED3={frase:t,municipio:munOficial(t),data:dataDaFrase(t)};ED3.semData=!ED3.data;render();return}
-  if(pf==='REDEC'||!pf){ED=ler(t);render();return}
+  if((pf==='REDEC'||!pf)&&!ehSisgeo(t)){ED=ler(t);render();return}
   if(ehAdm()&&ehBoletim(t)){ED=ler(t);render();return}
   if(ehOrgao()&&ehBoletim(t)){toast('Isso é um boletim de REDEC. O código do '+nomeOrgao()+' lança só os dados do órgão.');return}
-  const itens=lerTabelaEnergia(t)||lerDados(t);
-  if(!itens.length){if(ehAdm()){ED=ler(t);render();return}toast('Não encontrei dados. Use o prompt do '+nomeOrgao()+' (menu ☰), que termina com o bloco #DADOS.');return}
-  ED2={itens};render();
+  const itens=lerTabelaEnergia(t)||lerTabelaSisgeo(t)||lerDados(t);
+  if(!itens.length){if(ehAdm()){ED=ler(t);render();return}toast(itens.ignoradas?'Nenhuma linha de alagamento, inundação, deslizamento, desabamento ou árvore no texto colado.':'Não encontrei dados. Use o prompt do '+nomeOrgao()+' (menu ☰), que termina com o bloco #DADOS.');return}
+  ED2={itens,ignoradas:itens.ignoradas||0};render();
+  if(itens.some(x=>x.tipo==='sisgeo'))carregarMissoes().then(()=>{if(ED2){ED2.itens.forEach(x=>{if(x.tipo==='sisgeo'&&x.municipio)autoVinculo(x)});telaConfOrg()}});
 }
 const CAMPOS_ORG={
+  sisgeo:[['extra.numero','Nº da ocorrência','text'],['extra.evento','Nº do evento','text'],['extra.classe','Tipo','sel:'+CLASSES_SG.join('|')],['extra.subtipo','Subtipo','text','f'],['extra.endereco','Endereço','text','f'],['extra.situacao','Situação','text','f'],['extra.vitimas','Vítimas','num'],['extra.lat','Latitude','num'],['extra.lon','Longitude','num']],
   rio:[['extra.rio','Rio','text','f'],['extra.estacao','Estação','text'],['extra.codigo','Código da estação','text'],['valor','Nível (m)','num'],['extra.fonte','Fonte (INEA, SGB, ANA…)','text'],
     ['extra.cota_atencao','Cota de atenção (m)','num'],['extra.cota_alerta','Cota de alerta (m)','num'],['extra.cota_alertamax','Cota de alerta máximo (m)','num'],['extra.cota_transb','Cota de transbordamento ou inundação (m)','num'],['extra.cota_severa','Cota de inundação severa (m)','num']],
   chuva:[['valor','Chuva na última hora (mm)','num'],['extra.acum24','Acumulado 24 h (mm)','num'],['extra.estacao','Estação','text','f']],
@@ -730,15 +768,16 @@ const CAMPOS_ORG={
 };
 const pegar=(o,c)=>c.split('.').reduce((x,k)=>x==null?x:x[k],o);
 const por=(o,c,v)=>{const p=c.split('.');let x=o;p.slice(0,-1).forEach(k=>{x=x[k]||(x[k]={})});x[p[p.length-1]]=v};
-const camposDe=it=>it.tipo==='sisgeo'?[...TIPOS_SISGEO.map(t=>['extra.por_tipo.'+t,t,'num']),['texto','Observação','text','f']]:CAMPOS_ORG[it.tipo]||[];
+const camposDe=it=>CAMPOS_ORG[it.tipo]||[];
 const selMun=(attr,v)=>`<select ${attr}><option value="">— escolha —</option>${Object.entries(REDECS).map(([r,[n,ms]])=>`<optgroup label="REDEC ${r} – ${n}">${ms.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('')}</optgroup>`).join('')}</select>`;
 function telaConfOrg(){
   const meus=tiposMeus(),it=ED2.itens,ok=it.filter(x=>meus.includes(x.tipo));
-  const avisos=[];if(it.some(x=>!x.municipio&&!(x.extra&&x.extra.estado)))avisos.push('Há município não reconhecido: escolha na lista.');if(it.length>ok.length)avisos.push((it.length-ok.length)+' item(ns) não são do '+nomeOrgao()+' e não serão enviados.');if(it.some(x=>x.semHora&&!x._id))avisos.push('A IA não informou a hora: confira a hora de cada item.');
+  const avisos=[];if(ED2.ignoradas)avisos.push(ED2.ignoradas+' linha(s) de outros tipos ou excluídas foram deixadas de fora.');if(it.some(x=>!x.municipio&&!(x.extra&&x.extra.estado)))avisos.push('Há município não reconhecido: escolha na lista.');if(it.length>ok.length)avisos.push((it.length-ok.length)+' item(ns) não são do '+nomeOrgao()+' e não serão enviados.');if(it.some(x=>x.semHora&&!x._id))avisos.push('A IA não informou a hora: confira a hora de cada item.');
   $('main').innerHTML=`<section class="card">
     <div class="cab"><span class="tag">${esc(nomeOrgao())}</span><span class="dica">${it.length} item(ns) para conferir${it[0]?._id?' · corrige o que já foi enviado':''}</span></div>
     ${avisos.length?`<ul class="avisos">${avisos.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:'<p class="okmsg">✓ Tudo identificado. Confira e envie.</p>'}
     ${it.map((x,i)=>{const pode=meus.includes(x.tipo);return`<div class="lanc${pode?'':' off'}"><h3><span>${ICONE_T[x.tipo]||''} ${esc(ROT_T[x.tipo]||x.tipo)}${x.municipio?' · '+esc(x.municipio):x.extra&&x.extra.estado?' · Estado (todos)':''}${x.extra&&x.extra.distribuidora?' · '+esc(x.extra.distribuidora):''}</span><button data-a="tirar" data-i="${i}" aria-label="Tirar este item">✕ tirar</button></h3>
+      ${x.tipo==='sisgeo'?(()=>{const op=opcoesMissao(x.municipio);return`<div class="campos" style="margin-bottom:9px"><label class="f">Vincular a uma saída ou informe da REDEC? (opcional)${op.length?`<select data-ci="${i}" data-ck="extra.missao_id"><option value="">Não vincular</option>${op.map(m=>`<option value="${esc(m.id)}" ${m.id===x.extra.missao_id?'selected':''}>${esc(rotMissao(m))}</option>`).join('')}</select>`:''}</label>${op.length?'':`<p class="dica f" style="margin:0">${MIS.t||MIS.erro?esc(MIS.erro||'Nenhuma mobilização ou informe de REDEC'+(x.municipio?' de '+x.municipio:'')+' nos últimos 20 dias. A ocorrência entra sem vínculo.'):'Buscando os registros das REDECs…'}</p>`}</div>`})():''}
       <div class="campos">${x.extra&&x.extra.estado?'<p class="f" style="margin:0"><b>Estado (todos)</b> · total da distribuidora</p>':`<label class="f">Município${selMun(`data-ci="${i}" data-ck="municipio"`,x.municipio)}</label>`}<label class="f">Data e hora da informação<input type="datetime-local" data-ci="${i}" data-ck="hora" value="${esc(inputLocal(new Date(x.hora)))}"></label>
       ${camposDe(x).map(([c,r,t,f])=>{const v=pegar(x,c);if(t.startsWith('sel:'))return`<label${f?' class="f"':''}>${esc(r)}<select data-ci="${i}" data-ck="${c}">${t.slice(4).split('|').map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
         return`<label${f?' class="f"':''}>${esc(r)}<input data-ci="${i}" data-ck="${c}" ${t==='num'?'inputmode="decimal"':''} value="${esc(t==='num'&&typeof v==='number'?String(v).replace('.',','):v??'')}"></label>`}).join('')}</div>
@@ -750,15 +789,15 @@ function telaConfOrg(){
 function editarOrg(e){const i=+e.target.dataset.ci,c=e.target.dataset.ck,x=ED2&&ED2.itens[i];if(!x)return;let v=e.target.value;
   if(c==='hora'){if(v)x.hora=isoLocal(new Date(v));x.semHora=false;return}
   const cp=camposDe(x).find(q=>q[0]===c);if(cp&&cp[2]==='num')v=v===''?'':numDec(v);
-  por(x,c,v);if(c==='municipio'&&e.type==='change'){const y=$('main').scrollTop;telaConfOrg();$('main').scrollTop=y}}
+  por(x,c,v);if(c==='municipio'&&x.tipo==='sisgeo'){x.extra.missao_id='';autoVinculo(x)}if(c==='municipio'&&e.type==='change'){const y=$('main').scrollTop;telaConfOrg();$('main').scrollTop=y}}
 const slugL=s=>norm(s).replace(/[^a-z0-9]+/g,'').slice(0,18);
 const idL=x=>{const d=new Date(x.hora),q=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes());const e=x.extra||{};
-  return['L',S.cfg.perfil||'X',x.tipo,slugL(x.municipio||(x.extra&&x.extra.estado?'estado':'')),q,slugL(e.codigo||e.estacao||e.rio||e.url||e.distribuidora||(x.tipo==='resposta'?(e.categoria||'')+x.texto:''))].filter(Boolean).join('-')};
+  return['L',S.cfg.perfil||'X',x.tipo,slugL(x.municipio||(x.extra&&x.extra.estado?'estado':'')),q,slugL(e.numero||e.codigo||e.estacao||e.rio||e.url||e.distribuidora||(x.tipo==='resposta'?(e.categoria||'')+x.texto:''))].filter(Boolean).join('-')};
 function enviarOrg(){
   const meus=tiposMeus(),sel=ED2.itens.filter(x=>meus.includes(x.tipo));
   if(!sel.length){toast('Nada que o seu código possa enviar');return}
   if(sel.some(x=>!x.municipio&&!(x.extra&&x.extra.estado))){toast('Escolha o município de todos os itens');return}
-  sel.forEach(x=>{if(x.tipo==='sisgeo'){const pt=x.extra.por_tipo||{};Object.keys(pt).forEach(k=>{if(pt[k]===''||pt[k]===undefined)delete pt[k]});x.valor=Object.entries(pt).filter(([k])=>!/^Vias|^Imóveis/.test(k)).reduce((s,[,v])=>s+(+v||0),0)}
+  sel.forEach(x=>{
     if(x.tipo==='tempo')x.valor=x.extra.tmax??'';
     const id=x._id||idL(x),i=S.ls.findIndex(r=>r.id===id),ant=i>=0?S.ls[i]:null;
     const R={id,tipo:x.tipo,orgao:nomeOrgao(),municipio:x.municipio,hora:x.hora,valor:x.valor??'',unidade:x.unidade||'',texto:x.texto||'',extra:x.extra||{},rev:(ant?.rev||0)+1,srev:ant?.srev||0,erro:'',em:Date.now()};
@@ -767,12 +806,12 @@ function enviarOrg(){
 }
 const packL=r=>({id:r.id,tipo:r.tipo,municipio:r.municipio,hora:r.hora,valor:r.valor,unidade:r.unidade,texto:r.texto,extra:r.extra});
 function resumoL(r){const e=r.extra||{},f=v=>v===''||v===undefined||v===null?'':String(v).replace('.',',');
-  return r.tipo==='rio'?(e.rio?e.rio+' ':'')+(e.estacao?'('+e.estacao+') ':'')+f(r.valor)+' m':r.tipo==='chuva'?[f(r.valor)?f(r.valor)+' mm/h':'',f(e.acum24)?f(e.acum24)+' mm em 24 h':''].filter(Boolean).join(' · '):r.tipo==='vento'?f(r.valor)+' km/h':r.tipo==='tempo'?[f(e.tmax)?f(e.tmax)+' °C':'',f(e.umin)?f(e.umin)+'%':''].filter(Boolean).join(' · '):r.tipo==='energia'?(e.distribuidora?e.distribuidora+' ':'')+f(r.valor)+' sem energia'+(f(e.pct)?' ('+f(e.pct)+'%)':''):r.tipo==='sisgeo'?f(r.valor)+' ocorrência(s)':r.tipo==='resposta'?(e.categoria||'')+' · '+(e.status||''):r.tipo==='imprensa'?(r.texto||e.url||''):''}
+  return r.tipo==='rio'?(e.rio?e.rio+' ':'')+(e.estacao?'('+e.estacao+') ':'')+f(r.valor)+' m':r.tipo==='chuva'?[f(r.valor)?f(r.valor)+' mm/h':'',f(e.acum24)?f(e.acum24)+' mm em 24 h':''].filter(Boolean).join(' · '):r.tipo==='vento'?f(r.valor)+' km/h':r.tipo==='tempo'?[f(e.tmax)?f(e.tmax)+' °C':'',f(e.umin)?f(e.umin)+'%':''].filter(Boolean).join(' · '):r.tipo==='energia'?(e.distribuidora?e.distribuidora+' ':'')+f(r.valor)+' sem energia'+(f(e.pct)?' ('+f(e.pct)+'%)':''):r.tipo==='sisgeo'?(e.classe||'')+(e.numero?' · '+e.numero:''):r.tipo==='resposta'?(e.categoria||'')+' · '+(e.status||''):r.tipo==='imprensa'?(r.texto||e.url||''):''}
 function verL(id){const r=S.ls.find(x=>x.id===id);if(!r)return;const [c,t]=estado(r),e=r.extra||{};
-  const linhas=r.tipo==='sisgeo'?Object.entries(e.por_tipo||{}).map(([k,v])=>k+': '+v):camposDe(r).map(([k,rot])=>{const v=pegar(r,k);return v===''||v===undefined||v===null?'':rot+': '+v}).filter(Boolean);
+  const linhas=camposDe(r).map(([k,rot])=>{const v=pegar(r,k);return v===''||v===undefined||v===null?'':rot+': '+v}).filter(Boolean);
   folha(`<h2>${ICONE_T[r.tipo]||''} ${esc(r.municipio||'Estado (todos)')} · ${esc(ROT_T[r.tipo]||r.tipo)}</h2>
   <p class="dica">${esc(r.orgao)} · ${esc(dmhm(r.hora))} · <span class="st ${c}">${t}</span>${r.erro&&c==='err'?'<br>Motivo: '+esc(r.erro):''}</p>
-  <pre>${esc(linhas.join('\n')+(r.tipo==='sisgeo'&&r.texto?'\n'+r.texto:''))}</pre>
+  <pre>${esc(linhas.join('\n')+(r.tipo==='sisgeo'&&e.missao_id?'\nVinculado a: '+e.missao_id:''))}</pre>
   <div class="acoes"><button class="b" data-a="corrigir-l" data-id="${esc(r.id)}">✎ Corrigir</button><button class="b perigo" data-a="excluir-l" data-id="${esc(r.id)}">🗑️ Excluir</button><button class="b" data-a="fechar">Fechar</button></div>`)}
 function telaImprensa(){if(S.cfg.perfil==='PAINEL'){toast('Este código é só de leitura (painel)');return}
   folha(`<h2>🔗 Link de imprensa ou rede social</h2><form class="form" id="f-imp">
@@ -822,7 +861,6 @@ UNIDADES CONSUMIDORAS SEM ENERGIA:
 PREVISÃO DE RESTABELECIMENTO:
 OBSERVAÇÃO: (bairros, causa, concessionária)`,
 CESTAD:PROMPT_BASE+`
-Nas ocorrências, informe o TOTAL ACUMULADO de cada tipo registrado no SISGEO até agora (não só as novas).
 Para cada deslocamento de equipe, ajuda humanitária ou outro apoio, escreva uma linha RESPOSTA no formato: tipo; situação; o que foi; quantidade
 (tipo: Ajuda humanitária, Deslocamento de equipe, Recurso financeiro, Material ou equipamento; situação: Solicitado, Autorizado, Em deslocamento, Entregue).
 
@@ -830,16 +868,25 @@ Para cada deslocamento de equipe, ajuda humanitária ou outro apoio, escreva uma
 MUNICÍPIO:
 DATA:
 HORA:
-ALAGAMENTO:
-INUNDAÇÃO:
-ENXURRADA:
-DESLIZAMENTO:
-QUEDA DE ÁRVORE:
-DESTELHAMENTO OU DESABAMENTO:
-VIAS INTERDITADAS:
-IMÓVEIS DANIFICADOS OU INTERDITADOS:
-OUTROS:
 RESPOSTA:
+OBSERVAÇÃO:`,
+SISGEO:PROMPT_BASE+`
+Use para registrar ocorrências do SISGEO. Se ela estiver ligada a uma saída ou a um informe de REDEC, o vínculo é escolhido no aplicativo.
+Tipos que interessam: Alagamento, Inundação, Deslizamento, Ameaça de deslizamento, Desabamento, Ameaça de desabamento, Queda de árvore, Risco de queda de árvore.
+Repita o bloco a partir de MUNICÍPIO para cada ocorrência. COORDENADAS no formato -22.5432, -44.1712.
+
+#DADOS
+MUNICÍPIO:
+DATA:
+HORA:
+Nº DO EVENTO SISGEO:
+Nº DA OCORRÊNCIA SISGEO:
+TIPO:
+SUBTIPO:
+ENDEREÇO:
+COORDENADAS:
+SITUAÇÃO:
+VÍTIMAS:
 OBSERVAÇÃO:`
 };
 PROMPTS.RIOS=PROMPT_BASE+`
