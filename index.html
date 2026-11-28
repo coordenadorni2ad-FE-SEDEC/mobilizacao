@@ -444,10 +444,11 @@ const linkPainel=()=>'https://coordenadorni2ad-fe-sedec.github.io/painel-mobiliz
 const QUEM_PROMPT={REDEC:['REDECs','boletim de mobilização operacional ou informe de município (registro e conhecimento)'],
   CESTAD:['CESTAD e FE-SEDEC','ocorrências do SISGEO, deslocamentos de equipe e ajuda humanitária'],
   CEMADEN:['CEMADEN-RJ','nível dos rios, chuva, rajadas de vento, temperatura máxima e umidade mínima'],
+  RIOS:['Rios (CEMADEN-RJ e FE-SEDEC)','nível por estação com todas as cotas, lido no INEA, no SGB/SACE ou na ANA'],
   CGREE:['CGREE','energia elétrica: unidades sem energia e previsão de restabelecimento']};
 const botaoPrompt=k=>{const [quem,ass]=QUEM_PROMPT[k];return`<button class="b bp" data-a="${k==='REDEC'?'prompt':'prompt-org'}" data-p="${k}">🤖<span><b>Prompt ${esc(quem)}</b><small>${esc(ass)}</small></span></button>`};
 function menu(){folha(`<h2>Menu</h2><div class="menu">
-  ${(ehOrgao()?[S.cfg.perfil]:ehAdm()?['REDEC','CESTAD','CEMADEN','CGREE']:['REDEC']).map(botaoPrompt).join('')}
+  ${(ehOrgao()?(S.cfg.perfil==='CEMADEN'?['CEMADEN','RIOS']:[S.cfg.perfil]):ehAdm()?['REDEC','CESTAD','CEMADEN','RIOS','CGREE']:['REDEC']).map(botaoPrompt).join('')}
   <button class="b" data-a="imprensa">🔗 Enviar link de imprensa ou rede social</button>
   <a class="b" href="${linkPainel()}" target="_blank" rel="noopener">📊 Abrir o painel</a>
   <button class="b" data-a="sync">⟳ Enviar o que está na fila</button>
@@ -614,7 +615,9 @@ const inputLocal=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())
 const dmhm=v=>{const d=new Date(v);return isNaN(d)?'':pad(d.getDate())+'/'+pad(d.getMonth()+1)+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
 const numC=v=>{const n=norm(v);if(/^(nao|sem|nenhum|zero)\b/.test(n))return 0;const m=String(v).replace(/\./g,'').replace(',','.').match(/-?\d+(\.\d+)?/);return m?+m[0]:''};
 const numDec=v=>{const n=norm(v);if(/^(nao|sem|nenhum|zero)\b/.test(n))return 0;const m=String(v).replace(',','.').match(/-?\d+(\.\d+)?/);return m?+m[0]:''};
-const CH_COLAR=[[/^munic/,'mun'],[/^data$/,'data'],[/^(hora|horario)/,'hora'],[/^rio$|^nome do rio/,'rio'],[/^nivel/,'nivel'],[/^cota de alerta/,'cota_alerta'],[/^cota de transb/,'cota_transb'],[/^estac|^pluviometro/,'estacao'],
+const CH_COLAR=[[/^munic/,'mun'],[/^data$/,'data'],[/^(hora|horario)/,'hora'],[/^rio$|^nome do rio/,'rio'],[/^nivel/,'nivel'],
+  [/^cota de atencao/,'cota_atencao'],[/^cota de alerta max/,'cota_alertamax'],[/^cota de alerta/,'cota_alerta'],[/^cota de inundacao severa|^inundacao severa/,'cota_severa'],[/^cota de (transb|inundacao)/,'cota_transb'],
+  [/^(codigo|cod\.?)\b/,'codigo'],[/^fonte/,'fonte'],[/^estac|^pluviometro/,'estacao'],
   [/^(rajada|vento)/,'rajada'],[/^temperatura/,'tmax'],[/^umidade/,'umin'],
   [/^chuva.*(24|acumul)|^acumulad/,'acum24'],[/^chuva/,'chuva'],[/unidades.*sem energia|^ucs?\b|sem energia/,'ucs'],[/^previs/,'prev'],
   [/^alagament/,'s:Alagamento'],[/^inundac/,'s:Inundação'],[/^enxurrad/,'s:Enxurrada'],[/^deslizament|^movimento de massa/,'s:Deslizamento'],[/^queda.*arvore|^arvore/,'s:Queda de árvore'],[/^destelhament|^desabament/,'s:Desabamento ou destelhamento'],[/^vias? interditad|^interdic.*via/,'s:Vias interditadas'],[/^imove/,'s:Imóveis danificados ou interditados'],[/^outr/,'s:Outros'],[/^total.*(ocorr|sisgeo)/,'s_total'],
@@ -626,10 +629,11 @@ function lerDados(txt){
   const grupos=[];let g=null,dataG='';
   linhas.forEach(l=>{const kv=l.replace(/^[^\p{L}\p{N}]+/u,'').match(/^([^:]{2,60}):\s*(.*)$/);if(!kv)return;
     const lab=norm(kv[1]).trim(),v=kv[2].trim().replace(/[.;]\s*$/,'');const k=(CH_COLAR.find(([re])=>re.test(lab))||[])[1];if(!k)return;
-    if(k==='mun'){g={mun:munOf(v),munTxt:v,kv:{},resp:[],link:[]};grupos.push(g);return}
+    if(k==='mun'){g={mun:munOf(v),munTxt:v,kv:{},resp:[],link:[],cm:{}};grupos.push(g);return}
     if(k==='data'){dataG=v;if(g)g.kv.data=v;return}
-    if(!g){g={mun:'',munTxt:'',kv:{},resp:[],link:[]};grupos.push(g)}
+    if(!g){g={mun:'',munTxt:'',kv:{},resp:[],link:[],cm:{}};grupos.push(g)}
     if(!v||vazio(v))return;
+    if(/\(cm\)/.test(lab))g.cm[k]=true;
     if(k==='resp')g.resp.push({cat:/ajuda/.test(lab)?'Ajuda humanitária':/desloc/.test(lab)?'Deslocamento de equipe':/recurso/.test(lab)?'Recurso financeiro':/material/.test(lab)?'Material ou equipamento':'',v});
     else if(k==='link')g.link.push(v);else g.kv[k]=v});
   const itens=[];
@@ -639,7 +643,9 @@ function lerDados(txt){
     if(dd)q=new Date(dd[3]?(dd[3].length===2?+('20'+dd[3]):+dd[3]):q.getFullYear(),+dd[2]-1,+dd[1],q.getHours(),q.getMinutes());
     if(hh&&+hh[1]<24)q.setHours(+hh[1],+(hh[2]||0),0,0);
     const base={municipio:g.mun,munTxt:g.munTxt,hora:isoLocal(q),semHora:!hh};
-    if(K.nivel!==undefined)itens.push({...base,tipo:'rio',valor:numDec(K.nivel),unidade:'m',texto:K.obs||'',extra:{rio:K.rio||'',cota_alerta:numDec(K.cota_alerta||''),cota_transb:numDec(K.cota_transb||''),estacao:K.estacao||''}});
+    if(K.nivel!==undefined){const m=k=>{const v=numDec(K[k]||'');return v===''?'':(g.cm[k]||/\bcm\b/i.test(K[k]||'')?Math.round(v)/100:v)};
+      itens.push({...base,tipo:'rio',valor:m('nivel'),unidade:'m',texto:K.obs||'',extra:{rio:K.rio||'',estacao:K.estacao||'',codigo:K.codigo||'',fonte:K.fonte||'',
+        cota_atencao:m('cota_atencao'),cota_alerta:m('cota_alerta'),cota_alertamax:m('cota_alertamax'),cota_transb:m('cota_transb'),cota_severa:m('cota_severa')}})}
     if(K.chuva!==undefined||K.acum24!==undefined)itens.push({...base,tipo:'chuva',valor:numDec(K.chuva||''),unidade:'mm/h',extra:{acum24:numDec(K.acum24||''),estacao:K.estacao||''}});
     if(K.rajada!==undefined)itens.push({...base,tipo:'vento',valor:numDec(K.rajada),unidade:'km/h',extra:{estacao:K.estacao||''}});
     if(K.tmax!==undefined||K.umin!==undefined)itens.push({...base,tipo:'tempo',valor:numDec(K.tmax||''),unidade:'°C',extra:{tmax:numDec(K.tmax||''),umin:numDec(K.umin||''),estacao:K.estacao||''}});
@@ -666,7 +672,8 @@ function lerColadoApp(t){
   ED2={itens};render();
 }
 const CAMPOS_ORG={
-  rio:[['extra.rio','Rio','text','f'],['valor','Nível (m)','num'],['extra.cota_alerta','Cota de alerta (m)','num'],['extra.cota_transb','Cota de transbordamento (m)','num'],['extra.estacao','Estação','text']],
+  rio:[['extra.rio','Rio','text','f'],['extra.estacao','Estação','text'],['extra.codigo','Código da estação','text'],['valor','Nível (m)','num'],['extra.fonte','Fonte (INEA, SGB, ANA…)','text'],
+    ['extra.cota_atencao','Cota de atenção (m)','num'],['extra.cota_alerta','Cota de alerta (m)','num'],['extra.cota_alertamax','Cota de alerta máximo (m)','num'],['extra.cota_transb','Cota de transbordamento ou inundação (m)','num'],['extra.cota_severa','Cota de inundação severa (m)','num']],
   chuva:[['valor','Chuva na última hora (mm)','num'],['extra.acum24','Acumulado 24 h (mm)','num'],['extra.estacao','Estação','text','f']],
   vento:[['valor','Rajada máxima (km/h)','num'],['extra.estacao','Estação','text']],
   tempo:[['extra.tmax','Temperatura máxima (°C)','num'],['extra.umin','Umidade mínima (%)','num'],['extra.estacao','Estação','text','f']],
@@ -699,7 +706,7 @@ function editarOrg(e){const i=+e.target.dataset.ci,c=e.target.dataset.ck,x=ED2&&
   por(x,c,v);if(c==='municipio'&&e.type==='change'){const y=$('main').scrollTop;telaConfOrg();$('main').scrollTop=y}}
 const slugL=s=>norm(s).replace(/[^a-z0-9]+/g,'').slice(0,18);
 const idL=x=>{const d=new Date(x.hora),q=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes());const e=x.extra||{};
-  return['L',S.cfg.perfil||'X',x.tipo,slugL(x.municipio),q,slugL(e.rio||e.estacao||e.url||(x.tipo==='resposta'?(e.categoria||'')+x.texto:''))].filter(Boolean).join('-')};
+  return['L',S.cfg.perfil||'X',x.tipo,slugL(x.municipio),q,slugL(e.codigo||e.estacao||e.rio||e.url||(x.tipo==='resposta'?(e.categoria||'')+x.texto:''))].filter(Boolean).join('-')};
 function enviarOrg(){
   const meus=tiposMeus(),sel=ED2.itens.filter(x=>meus.includes(x.tipo));
   if(!sel.length){toast('Nada que o seu código possa enviar');return}
@@ -713,7 +720,7 @@ function enviarOrg(){
 }
 const packL=r=>({id:r.id,tipo:r.tipo,municipio:r.municipio,hora:r.hora,valor:r.valor,unidade:r.unidade,texto:r.texto,extra:r.extra});
 function resumoL(r){const e=r.extra||{},f=v=>v===''||v===undefined||v===null?'':String(v).replace('.',',');
-  return r.tipo==='rio'?(e.rio?e.rio+' ':'')+f(r.valor)+' m':r.tipo==='chuva'?[f(r.valor)?f(r.valor)+' mm/h':'',f(e.acum24)?f(e.acum24)+' mm em 24 h':''].filter(Boolean).join(' · '):r.tipo==='vento'?f(r.valor)+' km/h':r.tipo==='tempo'?[f(e.tmax)?f(e.tmax)+' °C':'',f(e.umin)?f(e.umin)+'%':''].filter(Boolean).join(' · '):r.tipo==='energia'?f(r.valor)+' sem energia':r.tipo==='sisgeo'?f(r.valor)+' ocorrência(s)':r.tipo==='resposta'?(e.categoria||'')+' · '+(e.status||''):r.tipo==='imprensa'?(r.texto||e.url||''):''}
+  return r.tipo==='rio'?(e.rio?e.rio+' ':'')+(e.estacao?'('+e.estacao+') ':'')+f(r.valor)+' m':r.tipo==='chuva'?[f(r.valor)?f(r.valor)+' mm/h':'',f(e.acum24)?f(e.acum24)+' mm em 24 h':''].filter(Boolean).join(' · '):r.tipo==='vento'?f(r.valor)+' km/h':r.tipo==='tempo'?[f(e.tmax)?f(e.tmax)+' °C':'',f(e.umin)?f(e.umin)+'%':''].filter(Boolean).join(' · '):r.tipo==='energia'?f(r.valor)+' sem energia':r.tipo==='sisgeo'?f(r.valor)+' ocorrência(s)':r.tipo==='resposta'?(e.categoria||'')+' · '+(e.status||''):r.tipo==='imprensa'?(r.texto||e.url||''):''}
 function verL(id){const r=S.ls.find(x=>x.id===id);if(!r)return;const [c,t]=estado(r),e=r.extra||{};
   const linhas=r.tipo==='sisgeo'?Object.entries(e.por_tipo||{}).map(([k,v])=>k+': '+v):camposDe(r).map(([k,rot])=>{const v=pegar(r,k);return v===''||v===undefined||v===null?'':rot+': '+v}).filter(Boolean);
   folha(`<h2>${ICONE_T[r.tipo]||''} ${esc(r.municipio)} · ${esc(ROT_T[r.tipo]||r.tipo)}</h2>
@@ -786,6 +793,28 @@ OUTROS:
 RESPOSTA:
 OBSERVAÇÃO:`
 };
+PROMPTS.RIOS=PROMPT_BASE+`
+Use para registrar o nível dos rios lido nas fontes oficiais: Sistema de Alerta de Cheias do INEA (alertadecheias.inea.rj.gov.br), SACE do Serviço Geológico do Brasil (sgb.gov.br/sace) ou telemetria da ANA.
+Para cada estação, repita o bloco a partir da linha MUNICÍPIO. Se houver mais de uma estação no mesmo município, repita também.
+Informe as cotas que a fonte tiver; as que não existirem ficam "Não informado". Cotas do INEA: atenção, alerta, alerta máximo e transbordamento. Cotas do SGB: atenção, alerta, inundação (escreva em COTA DE TRANSBORDAMENTO OU INUNDAÇÃO) e inundação severa.
+Escreva os níveis e as cotas em METROS. Se a fonte mostrar em centímetros (o SGB e a ANA costumam usar cm), divida por 100 (ex.: 310 cm = 3,10 m).
+DATA e HORA são as da leitura na fonte, não as de agora.
+
+#DADOS
+MUNICÍPIO:
+DATA:
+HORA:
+RIO:
+ESTAÇÃO:
+CÓDIGO DA ESTAÇÃO:
+FONTE:
+NÍVEL (m):
+COTA DE ATENÇÃO (m):
+COTA DE ALERTA (m):
+COTA DE ALERTA MÁXIMO (m):
+COTA DE TRANSBORDAMENTO OU INUNDAÇÃO (m):
+COTA DE INUNDAÇÃO SEVERA (m):
+OBSERVAÇÃO:`;
 const LINK_PROMPT=`
 
 Se houver matérias de imprensa ou postagens em redes sociais sobre a situação, acrescente uma linha para cada uma no formato:
