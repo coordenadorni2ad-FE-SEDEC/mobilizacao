@@ -376,7 +376,7 @@ function telaColar(){
   $('main').innerHTML=`${!S.cfg.url||!S.cfg.token?`<div class="card alerta"><b>Falta ligar a planilha.</b> Sem isso os registros ficam só neste aparelho.<div class="acoes"><button class="b pri" data-a="config">⚙️ Configurar agora</button></div></div>`:''}
   <section class="card">
     ${ehOrgao()?`<h1>Colar dados <span class="perfil">${esc(nomeOrgao())}</span></h1>
-    <p class="dica">Monte os dados na sua IA com o prompt do ${esc(nomeOrgao())} (menu ☰) e cole aqui a resposta inteira. Pode ter vários municípios de uma vez.</p>`
+    <p class="dica">Monte os dados na sua IA com o prompt do ${esc(nomeOrgao())} (menu ☰) e cole aqui a resposta inteira. Pode ter vários municípios de uma vez.${S.cfg.perfil==='CGREE'?' A planilha de interrupções da CGREE também pode ser colada direto aqui (copie as linhas com o cabeçalho), sem passar pela IA.':''}</p>`
     :S.cfg.perfil==='FESEDEC'||S.cfg.perfil==='ADMIN'?`<h1>Colar boletim ou dados <span class="perfil">${esc(nomeOrgao())}</span></h1>
     <p class="dica">Cole o boletim de uma REDEC (mobilização ou informe) ou a resposta de um dos prompts dos órgãos (SISGEO, deslocamentos, ajuda humanitária, rio, chuva, energia). O app reconhece qual é.</p>`
     :`<h1>Colar boletim</h1>
@@ -396,7 +396,7 @@ function lista(){const el=$('lista');if(!el)return;
   const todos=[...S.rs.map(r=>({r,em:r.em||0})),...S.ls.map(r=>({r,em:r.em||0,l:1}))].sort((a,b)=>b.em-a.em).slice(0,60);
   if(!todos.length){el.innerHTML='<p class="dica">Nada enviado ainda.</p>';return}
   el.innerHTML=todos.map(({r,l})=>{const [c,t]=estado(r);
-    if(l)return`<button class="item" data-a="ver-l" data-id="${esc(r.id)}"><span class="ic">${ICONE_T[r.tipo]||'📈'}</span><span class="tx"><b>${esc(r.municipio||'Município?')}</b><small>${esc(r.orgao)} · ${esc(ROT_T[r.tipo]||r.tipo)} · ${esc(dmhm(r.hora))}${resumoL(r)?' · '+esc(resumoL(r)):''}</small></span><span class="st ${c}">${t}</span></button>`;
+    if(l)return`<button class="item" data-a="ver-l" data-id="${esc(r.id)}"><span class="ic">${ICONE_T[r.tipo]||'📈'}</span><span class="tx"><b>${esc(r.municipio||(r.extra&&r.extra.estado?'Estado (todos)':'Município?'))}</b><small>${esc(r.orgao)} · ${esc(ROT_T[r.tipo]||r.tipo)} · ${esc(dmhm(r.hora))}${resumoL(r)?' · '+esc(resumoL(r)):''}</small></span><span class="st ${c}">${t}</span></button>`;
     return`<button class="item" data-a="ver" data-id="${esc(r.id)}"><span class="ic">${icone(r)}</span><span class="tx"><b>${esc(r.mun||'Município?')}</b><small>REDEC ${esc(r.redec)} · ${esc(dm(r.data))} · ${esc(r.hora)}${r.v>1?' · versão '+r.v:''}${r.tipo==='Mobilização'&&r.status==='Encerrada'?' · encerrada':''}</small></span><span class="st ${c}">${t}</span></button>`}).join('');
 }
 const OPC={se:['','Não','Sim – SE Nível I','Sim – SE Nível II','Sim','Em avaliação'],ajuda:['','Não','Sim','Em avaliação'],atend:['','Sim','Não']};
@@ -445,7 +445,7 @@ const QUEM_PROMPT={REDEC:['REDECs','boletim de mobilização operacional ou info
   CESTAD:['CESTAD e FE-SEDEC','ocorrências do SISGEO, deslocamentos de equipe e ajuda humanitária'],
   CEMADEN:['CEMADEN-RJ','nível dos rios, chuva, rajadas de vento, temperatura máxima e umidade mínima'],
   RIOS:['Rios (CEMADEN-RJ e FE-SEDEC)','nível por estação com todas as cotas, lido no INEA, no SGB/SACE ou na ANA'],
-  CGREE:['CGREE','energia elétrica: unidades sem energia e previsão de restabelecimento']};
+  CGREE:['CGREE','energia elétrica por distribuidora: UCs sem energia, % e previsão. A planilha da CGREE também pode ser colada direto, sem IA']};
 const botaoPrompt=k=>{const [quem,ass]=QUEM_PROMPT[k];return`<button class="b bp" data-a="${k==='REDEC'?'prompt':'prompt-org'}" data-p="${k}">🤖<span><b>Prompt ${esc(quem)}</b><small>${esc(ass)}</small></span></button>`};
 function menu(){folha(`<h2>Menu</h2><div class="menu">
   ${(ehOrgao()?(S.cfg.perfil==='CEMADEN'?['CEMADEN','RIOS']:[S.cfg.perfil]):ehAdm()?['REDEC','CESTAD','CEMADEN','RIOS','CGREE']:['REDEC']).map(botaoPrompt).join('')}
@@ -619,7 +619,7 @@ const CH_COLAR=[[/^munic/,'mun'],[/^data$/,'data'],[/^(hora|horario)/,'hora'],[/
   [/^cota de atencao/,'cota_atencao'],[/^cota de alerta max/,'cota_alertamax'],[/^cota de alerta/,'cota_alerta'],[/^cota de inundacao severa|^inundacao severa/,'cota_severa'],[/^cota de (transb|inundacao)/,'cota_transb'],
   [/^(codigo|cod\.?)\b/,'codigo'],[/^fonte/,'fonte'],[/^estac|^pluviometro/,'estacao'],
   [/^(rajada|vento)/,'rajada'],[/^temperatura/,'tmax'],[/^umidade/,'umin'],
-  [/^chuva.*(24|acumul)|^acumulad/,'acum24'],[/^chuva/,'chuva'],[/unidades.*sem energia|^ucs?\b|sem energia/,'ucs'],[/^previs/,'prev'],
+  [/^chuva.*(24|acumul)|^acumulad/,'acum24'],[/^chuva/,'chuva'],[/^(%|percent|porcent)/,'pct'],[/^(distribuidora|concessionaria)/,'dist'],[/unidades.*sem energia|^ucs?\b|sem energia/,'ucs'],[/^previs/,'prev'],
   [/^alagament/,'s:Alagamento'],[/^inundac/,'s:Inundação'],[/^enxurrad/,'s:Enxurrada'],[/^deslizament|^movimento de massa/,'s:Deslizamento'],[/^queda.*arvore|^arvore/,'s:Queda de árvore'],[/^destelhament|^desabament/,'s:Desabamento ou destelhamento'],[/^vias? interditad|^interdic.*via/,'s:Vias interditadas'],[/^imove/,'s:Imóveis danificados ou interditados'],[/^outr/,'s:Outros'],[/^total.*(ocorr|sisgeo)/,'s_total'],
   [/^resposta|^ajuda humanitaria|^deslocamento|^recurso|^material/,'resp'],
   [/^(link|imprensa|rede social|reportagem|materia)/,'link'],[/^(observ|obs)/,'obs']];
@@ -649,7 +649,7 @@ function lerDados(txt){
     if(K.chuva!==undefined||K.acum24!==undefined)itens.push({...base,tipo:'chuva',valor:numDec(K.chuva||''),unidade:'mm/h',extra:{acum24:numDec(K.acum24||''),estacao:K.estacao||''}});
     if(K.rajada!==undefined)itens.push({...base,tipo:'vento',valor:numDec(K.rajada),unidade:'km/h',extra:{estacao:K.estacao||''}});
     if(K.tmax!==undefined||K.umin!==undefined)itens.push({...base,tipo:'tempo',valor:numDec(K.tmax||''),unidade:'°C',extra:{tmax:numDec(K.tmax||''),umin:numDec(K.umin||''),estacao:K.estacao||''}});
-    if(K.ucs!==undefined)itens.push({...base,tipo:'energia',valor:numC(K.ucs),unidade:'UC',texto:[K.obs,K.prev?'Previsão: '+K.prev:''].filter(Boolean).join(' · '),extra:{}});
+    if(K.ucs!==undefined)itens.push({...base,tipo:'energia',valor:numC(K.ucs),unidade:'UC',texto:[K.obs,K.prev?'Previsão: '+K.prev:''].filter(Boolean).join(' · '),extra:{distribuidora:K.dist||'',pct:numDec(K.pct||'')}});
     const pt={};Object.keys(K).filter(k=>k.startsWith('s:')).forEach(k=>{const v=numC(K[k]);if(v!=='')pt[k.slice(2)]=v});
     if(Object.keys(pt).length){const tot=K.s_total!==undefined?numC(K.s_total):Object.entries(pt).filter(([k])=>!/^Vias|^Imóveis/.test(k)).reduce((s,[,v])=>s+(+v||0),0);itens.push({...base,tipo:'sisgeo',valor:tot,texto:K.obs||'',extra:{por_tipo:pt}})}
     g.resp.forEach(x=>{const p=x.v.split(/\s*[;|]\s*/);const cat=x.cat||CAT_RESP.find(c=>norm(p[0]).includes(norm(c).split(' ')[0]))||'Outro';const rest=x.cat?p:p.slice(1);
@@ -659,6 +659,21 @@ function lerDados(txt){
   });
   return itens;
 }
+/* tabela da CGREE (CSV ou copiada da planilha): Data/Hora, Distribuidora, Município, UCs sem energia, % das UCs… */
+function linhasTabela(t){const L=String(t).replace(/\r/g,'').split('\n').filter(l=>l.trim());if(L.length<2)return null;
+  const sep=L[0].includes('\t')?'\t':(L[0].split(';').length>L[0].split(',').length?';':',');
+  const cel=l=>{const out=[];let c='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'){if(l[i+1]==='"'){c+='"';i++}else q=false}else c+=ch}else if(ch==='"')q=true;else if(ch===sep){out.push(c);c=''}else c+=ch}out.push(c);return out.map(x=>x.trim())};
+  return L.map(cel)}
+function lerTabelaEnergia(t){
+  const T=linhasTabela(t);if(!T)return null;const cab=T[0].map(c=>norm(c));
+  const col=re=>cab.findIndex(c=>re.test(c));
+  const iM=col(/^munic/),iU=col(/sem energia|^ucs?\b/),iD=col(/distribuidora|concessionaria/),iH=col(/data|hora/),iP=col(/^%|percent/),iF=col(/^fonte/),iO=col(/^observ/);
+  if(iM<0||iU<0)return null;
+  return T.slice(1).filter(r=>r[iM]).map(r=>{const est=/^estado/i.test(norm(r[iM]));let q=new Date();
+    const m=String(r[iH]||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})\D+(\d{1,2})[:h](\d{2})?/);if(m)q=new Date(m[3].length===2?2000+ +m[3]:+m[3],+m[2]-1,+m[1],+m[4],+(m[5]||0));
+    return{tipo:'energia',municipio:est?'':munOf(r[iM]),munTxt:r[iM],hora:isoLocal(q),semHora:!m,valor:numC(r[iU]),unidade:'UC',texto:iO>=0?r[iO]:'',
+      extra:Object.assign({distribuidora:iD>=0?r[iD]:'',pct:iP>=0?numDec(r[iP]||''):'',fonte:iF>=0?r[iF]:''},est?{estado:true}:{})}});
+}
 const ehBoletim=t=>/MOBILIZA[ÇC][ÃA]O\s+OPERACIONAL|PARA\s+REGISTRO\s+E\s+CONHECIMENTO|^\W*TIPO\s*:\s*\**\s*(Mobiliza|Inform)/im.test(t);
 function lerColadoApp(t){
   const pf=S.cfg.perfil;
@@ -667,7 +682,7 @@ function lerColadoApp(t){
   if(pf==='REDEC'||!pf){ED=ler(t);render();return}
   if(ehAdm()&&ehBoletim(t)){ED=ler(t);render();return}
   if(ehOrgao()&&ehBoletim(t)){toast('Isso é um boletim de REDEC. O código do '+nomeOrgao()+' lança só os dados do órgão.');return}
-  const itens=lerDados(t);
+  const itens=lerTabelaEnergia(t)||lerDados(t);
   if(!itens.length){if(ehAdm()){ED=ler(t);render();return}toast('Não encontrei dados. Use o prompt do '+nomeOrgao()+' (menu ☰), que termina com o bloco #DADOS.');return}
   ED2={itens};render();
 }
@@ -677,7 +692,7 @@ const CAMPOS_ORG={
   chuva:[['valor','Chuva na última hora (mm)','num'],['extra.acum24','Acumulado 24 h (mm)','num'],['extra.estacao','Estação','text','f']],
   vento:[['valor','Rajada máxima (km/h)','num'],['extra.estacao','Estação','text']],
   tempo:[['extra.tmax','Temperatura máxima (°C)','num'],['extra.umin','Umidade mínima (%)','num'],['extra.estacao','Estação','text','f']],
-  energia:[['valor','Unidades sem energia','num'],['texto','Observação (bairros, causa, previsão)','text','f']],
+  energia:[['extra.distribuidora','Distribuidora','text'],['valor','Unidades sem energia','num'],['extra.pct','% das UCs do município','num'],['extra.fonte','Fonte','text'],['texto','Observação (bairros, causa, previsão)','text','f']],
   resposta:[['extra.categoria','Tipo','sel:'+CAT_RESP.join('|')],['extra.status','Situação','sel:'+ST_RESP.join('|')],['texto','O que foi','text','f'],['extra.quantidade','Quantidade','text','f']],
   imprensa:[['extra.url','Link','text','f'],['texto','Título','text','f'],['extra.veiculo','Fonte','text','f']]
 };
@@ -687,15 +702,15 @@ const camposDe=it=>it.tipo==='sisgeo'?[...TIPOS_SISGEO.map(t=>['extra.por_tipo.'
 const selMun=(attr,v)=>`<select ${attr}><option value="">— escolha —</option>${Object.entries(REDECS).map(([r,[n,ms]])=>`<optgroup label="REDEC ${r} – ${n}">${ms.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('')}</optgroup>`).join('')}</select>`;
 function telaConfOrg(){
   const meus=tiposMeus(),it=ED2.itens,ok=it.filter(x=>meus.includes(x.tipo));
-  const avisos=[];if(it.some(x=>!x.municipio))avisos.push('Há município não reconhecido: escolha na lista.');if(it.length>ok.length)avisos.push((it.length-ok.length)+' item(ns) não são do '+nomeOrgao()+' e não serão enviados.');if(it.some(x=>x.semHora&&!x._id))avisos.push('A IA não informou a hora: confira a hora de cada item.');
+  const avisos=[];if(it.some(x=>!x.municipio&&!(x.extra&&x.extra.estado)))avisos.push('Há município não reconhecido: escolha na lista.');if(it.length>ok.length)avisos.push((it.length-ok.length)+' item(ns) não são do '+nomeOrgao()+' e não serão enviados.');if(it.some(x=>x.semHora&&!x._id))avisos.push('A IA não informou a hora: confira a hora de cada item.');
   $('main').innerHTML=`<section class="card">
     <div class="cab"><span class="tag">${esc(nomeOrgao())}</span><span class="dica">${it.length} item(ns) para conferir${it[0]?._id?' · corrige o que já foi enviado':''}</span></div>
     ${avisos.length?`<ul class="avisos">${avisos.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:'<p class="okmsg">✓ Tudo identificado. Confira e envie.</p>'}
-    ${it.map((x,i)=>{const pode=meus.includes(x.tipo);return`<div class="lanc${pode?'':' off'}"><h3><span>${ICONE_T[x.tipo]||''} ${esc(ROT_T[x.tipo]||x.tipo)}${x.municipio?' · '+esc(x.municipio):''}</span><button data-a="tirar" data-i="${i}" aria-label="Tirar este item">✕ tirar</button></h3>
-      <div class="campos"><label class="f">Município${selMun(`data-ci="${i}" data-ck="municipio"`,x.municipio)}</label><label class="f">Data e hora da informação<input type="datetime-local" data-ci="${i}" data-ck="hora" value="${esc(inputLocal(new Date(x.hora)))}"></label>
+    ${it.map((x,i)=>{const pode=meus.includes(x.tipo);return`<div class="lanc${pode?'':' off'}"><h3><span>${ICONE_T[x.tipo]||''} ${esc(ROT_T[x.tipo]||x.tipo)}${x.municipio?' · '+esc(x.municipio):x.extra&&x.extra.estado?' · Estado (todos)':''}${x.extra&&x.extra.distribuidora?' · '+esc(x.extra.distribuidora):''}</span><button data-a="tirar" data-i="${i}" aria-label="Tirar este item">✕ tirar</button></h3>
+      <div class="campos">${x.extra&&x.extra.estado?'<p class="f" style="margin:0"><b>Estado (todos)</b> · total da distribuidora</p>':`<label class="f">Município${selMun(`data-ci="${i}" data-ck="municipio"`,x.municipio)}</label>`}<label class="f">Data e hora da informação<input type="datetime-local" data-ci="${i}" data-ck="hora" value="${esc(inputLocal(new Date(x.hora)))}"></label>
       ${camposDe(x).map(([c,r,t,f])=>{const v=pegar(x,c);if(t.startsWith('sel:'))return`<label${f?' class="f"':''}>${esc(r)}<select data-ci="${i}" data-ck="${c}">${t.slice(4).split('|').map(o=>`<option ${o===v?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`;
         return`<label${f?' class="f"':''}>${esc(r)}<input data-ci="${i}" data-ck="${c}" ${t==='num'?'inputmode="decimal"':''} value="${esc(t==='num'&&typeof v==='number'?String(v).replace('.',','):v??'')}"></label>`}).join('')}</div>
-      ${!x.municipio?`<div class="err">Município não reconhecido${x.munTxt?' ("'+esc(x.munTxt)+'")':''}: escolha na lista.</div>`:''}${pode?'':`<div class="err">O código do ${esc(nomeOrgao())} não lança ${esc(ROT_T[x.tipo]||x.tipo)}.</div>`}</div>`}).join('')}
+      ${!x.municipio&&!(x.extra&&x.extra.estado)?`<div class="err">Município não reconhecido${x.munTxt?' ("'+esc(x.munTxt)+'")':''}: escolha na lista.</div>`:''}${pode?'':`<div class="err">O código do ${esc(nomeOrgao())} não lança ${esc(ROT_T[x.tipo]||x.tipo)}.</div>`}</div>`}).join('')}
   </section>
   <div class="rodape"><button class="b" data-a="cancelar-org">✕ Cancelar</button><button class="b ok" data-a="enviar-org">✓ Enviar ${ok.length} para a planilha</button></div>`;
   $('main').scrollTop=0;
@@ -706,11 +721,11 @@ function editarOrg(e){const i=+e.target.dataset.ci,c=e.target.dataset.ck,x=ED2&&
   por(x,c,v);if(c==='municipio'&&e.type==='change'){const y=$('main').scrollTop;telaConfOrg();$('main').scrollTop=y}}
 const slugL=s=>norm(s).replace(/[^a-z0-9]+/g,'').slice(0,18);
 const idL=x=>{const d=new Date(x.hora),q=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+pad(d.getHours())+pad(d.getMinutes());const e=x.extra||{};
-  return['L',S.cfg.perfil||'X',x.tipo,slugL(x.municipio),q,slugL(e.codigo||e.estacao||e.rio||e.url||(x.tipo==='resposta'?(e.categoria||'')+x.texto:''))].filter(Boolean).join('-')};
+  return['L',S.cfg.perfil||'X',x.tipo,slugL(x.municipio||(x.extra&&x.extra.estado?'estado':'')),q,slugL(e.codigo||e.estacao||e.rio||e.url||e.distribuidora||(x.tipo==='resposta'?(e.categoria||'')+x.texto:''))].filter(Boolean).join('-')};
 function enviarOrg(){
   const meus=tiposMeus(),sel=ED2.itens.filter(x=>meus.includes(x.tipo));
   if(!sel.length){toast('Nada que o seu código possa enviar');return}
-  if(sel.some(x=>!x.municipio)){toast('Escolha o município de todos os itens');return}
+  if(sel.some(x=>!x.municipio&&!(x.extra&&x.extra.estado))){toast('Escolha o município de todos os itens');return}
   sel.forEach(x=>{if(x.tipo==='sisgeo'){const pt=x.extra.por_tipo||{};Object.keys(pt).forEach(k=>{if(pt[k]===''||pt[k]===undefined)delete pt[k]});x.valor=Object.entries(pt).filter(([k])=>!/^Vias|^Imóveis/.test(k)).reduce((s,[,v])=>s+(+v||0),0)}
     if(x.tipo==='tempo')x.valor=x.extra.tmax??'';
     const id=x._id||idL(x),i=S.ls.findIndex(r=>r.id===id),ant=i>=0?S.ls[i]:null;
@@ -720,10 +735,10 @@ function enviarOrg(){
 }
 const packL=r=>({id:r.id,tipo:r.tipo,municipio:r.municipio,hora:r.hora,valor:r.valor,unidade:r.unidade,texto:r.texto,extra:r.extra});
 function resumoL(r){const e=r.extra||{},f=v=>v===''||v===undefined||v===null?'':String(v).replace('.',',');
-  return r.tipo==='rio'?(e.rio?e.rio+' ':'')+(e.estacao?'('+e.estacao+') ':'')+f(r.valor)+' m':r.tipo==='chuva'?[f(r.valor)?f(r.valor)+' mm/h':'',f(e.acum24)?f(e.acum24)+' mm em 24 h':''].filter(Boolean).join(' · '):r.tipo==='vento'?f(r.valor)+' km/h':r.tipo==='tempo'?[f(e.tmax)?f(e.tmax)+' °C':'',f(e.umin)?f(e.umin)+'%':''].filter(Boolean).join(' · '):r.tipo==='energia'?f(r.valor)+' sem energia':r.tipo==='sisgeo'?f(r.valor)+' ocorrência(s)':r.tipo==='resposta'?(e.categoria||'')+' · '+(e.status||''):r.tipo==='imprensa'?(r.texto||e.url||''):''}
+  return r.tipo==='rio'?(e.rio?e.rio+' ':'')+(e.estacao?'('+e.estacao+') ':'')+f(r.valor)+' m':r.tipo==='chuva'?[f(r.valor)?f(r.valor)+' mm/h':'',f(e.acum24)?f(e.acum24)+' mm em 24 h':''].filter(Boolean).join(' · '):r.tipo==='vento'?f(r.valor)+' km/h':r.tipo==='tempo'?[f(e.tmax)?f(e.tmax)+' °C':'',f(e.umin)?f(e.umin)+'%':''].filter(Boolean).join(' · '):r.tipo==='energia'?(e.distribuidora?e.distribuidora+' ':'')+f(r.valor)+' sem energia'+(f(e.pct)?' ('+f(e.pct)+'%)':''):r.tipo==='sisgeo'?f(r.valor)+' ocorrência(s)':r.tipo==='resposta'?(e.categoria||'')+' · '+(e.status||''):r.tipo==='imprensa'?(r.texto||e.url||''):''}
 function verL(id){const r=S.ls.find(x=>x.id===id);if(!r)return;const [c,t]=estado(r),e=r.extra||{};
   const linhas=r.tipo==='sisgeo'?Object.entries(e.por_tipo||{}).map(([k,v])=>k+': '+v):camposDe(r).map(([k,rot])=>{const v=pegar(r,k);return v===''||v===undefined||v===null?'':rot+': '+v}).filter(Boolean);
-  folha(`<h2>${ICONE_T[r.tipo]||''} ${esc(r.municipio)} · ${esc(ROT_T[r.tipo]||r.tipo)}</h2>
+  folha(`<h2>${ICONE_T[r.tipo]||''} ${esc(r.municipio||'Estado (todos)')} · ${esc(ROT_T[r.tipo]||r.tipo)}</h2>
   <p class="dica">${esc(r.orgao)} · ${esc(dmhm(r.hora))} · <span class="st ${c}">${t}</span>${r.erro&&c==='err'?'<br>Motivo: '+esc(r.erro):''}</p>
   <pre>${esc(linhas.join('\n')+(r.tipo==='sisgeo'&&r.texto?'\n'+r.texto:''))}</pre>
   <div class="acoes"><button class="b" data-a="corrigir-l" data-id="${esc(r.id)}">✎ Corrigir</button><button class="b perigo" data-a="excluir-l" data-id="${esc(r.id)}">🗑️ Excluir</button><button class="b" data-a="fechar">Fechar</button></div>`)}
@@ -769,7 +784,9 @@ CGREE:PROMPT_BASE+`
 MUNICÍPIO:
 DATA:
 HORA:
+DISTRIBUIDORA: (Light, Enel RJ…; se o município tiver mais de uma, repita o bloco para cada uma)
 UNIDADES CONSUMIDORAS SEM ENERGIA:
+% DAS UCs DO MUNICÍPIO:
 PREVISÃO DE RESTABELECIMENTO:
 OBSERVAÇÃO: (bairros, causa, concessionária)`,
 CESTAD:PROMPT_BASE+`
