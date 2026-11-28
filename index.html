@@ -72,6 +72,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.5 "IBM Plex Mono",
 #toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);background:#1a1f26;color:#fff;padding:9px 15px;border-radius:10px;font-size:14.5px;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
 #toast.on{opacity:1}
 :focus-visible{outline:2px solid #e8590c;outline-offset:2px}
+.perfil-bar{flex:none;background:var(--acento-suave);color:var(--texto);font-size:14px;padding:7px max(14px,env(safe-area-inset-left));border-bottom:1px solid var(--borda);line-height:1.35}.perfil-bar small{display:block;font-size:12.5px;color:var(--texto2)}
+.perfil-bar b{font-weight:700}.perfil-bar.sem{background:var(--sup2);color:var(--texto2)}
+.perfil-bar button{float:right;border:0;background:none;color:var(--acento);font-weight:600;cursor:pointer;min-height:32px;padding:0 4px}
 .lanc{border:1px solid var(--borda);border-radius:12px;padding:10px 12px;margin-top:10px;background:var(--sup2)}
 .lanc.off{opacity:.55}
 .lanc h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:15px}
@@ -89,6 +92,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.5 "IBM Plex Mono",
   <a class="icone ir" id="b-painel" href="https://coordenadorni2ad-fe-sedec.github.io/painel-mobilizacao/" target="_blank" rel="noopener" aria-label="Abrir o Painel Situacional" title="Painel Situacional"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 3h2v16h16v2H3zm4 10h3v5H7zm5-5h3v10h-3zm5 3h3v7h-3z"/></svg><span>Painel</span></a>
   <button class="icone" id="b-menu" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg></button>
 </header>
+<div class="perfil-bar" id="perfil-bar"></div>
 <main id="main" aria-live="polite"></main>
 <div class="folha" id="folha" role="dialog" aria-modal="true"><div id="folha-c"></div></div>
 <div id="toast" role="status"></div>
@@ -354,6 +358,8 @@ addEventListener('online',()=>sync(false));setInterval(()=>{if(pendentes())sync(
 function topo(){
   $('b-painel').href=linkPainel();
   $('t2').textContent='SECRETARIA DE ESTADO DE DEFESA CIVIL - RJ';
+  const pb=$('perfil-bar'),pn=perfilNome();pb.className='perfil-bar'+(pn?'':' sem');
+  pb.innerHTML=pn?`👤 Perfil conectado: <b>${esc(pn)}</b>${S.cfg.operador?`<small>Operador: ${esc(S.cfg.operador)}</small>`:''}`:`👤 Perfil conectado: <b>nenhum</b><button data-a="config">Configurar</button>`;
   const p=pendentes(),e=$('sinc');e.hidden=false;
   e.textContent=ocupado?'⟳ enviando':!S.cfg.url?'sem planilha':p?'⏳ '+p+' na fila':'✓ planilha';
 }
@@ -580,6 +586,8 @@ const CAT_RESP=['Ajuda humanitária','Deslocamento de equipe','Recurso financeir
 const ST_RESP=['Solicitado','Autorizado','Em deslocamento','Entregue'];
 const ehOrgao=()=>['CEMADEN','CGREE','CESTAD'].includes(S.cfg.perfil);
 const ehAdm=()=>S.cfg.perfil==='FESEDEC'||S.cfg.perfil==='ADMIN';
+const perfilNome=()=>{const p=S.cfg.perfil;if(!S.cfg.url||!S.cfg.token)return'';if(p==='REDEC'||(!p&&S.cfg.redec))return'REDEC '+S.cfg.redec+(REDECS[S.cfg.redec]?' – '+REDECS[S.cfg.redec][0]:'');
+  return p==='FESEDEC'?'FE-SEDEC (administrador)':p==='ADMIN'?'NI²AD (administrador)':p==='PAINEL'?'Painel (só leitura)':NOME_ORG[p]||'verificando…'};
 const nomeOrgao=()=>S.cfg.perfil==='REDEC'?'REDEC '+S.cfg.redec:NOME_ORG[S.cfg.perfil]||S.cfg.orgao||'';
 const tiposMeus=()=>ehAdm()?TODOS_T:TIPOS_PERFIL[S.cfg.perfil]||(S.cfg.perfil?[]:['imprensa']);
 async function detectarPerfil(){
