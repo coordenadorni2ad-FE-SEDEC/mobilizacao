@@ -35,7 +35,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 main{flex:1;overflow-y:auto;padding:12px max(12px,env(safe-area-inset-left)) 16px;display:flex;flex-direction:column;gap:12px}
 .card{background:var(--sup);border:1px solid var(--borda);border-radius:16px;padding:14px;width:min(720px,100%);margin:0 auto}
 .card.alerta{background:var(--acento-suave);border-color:transparent}
-.card.saida{border:2px solid var(--ok)}.saida__it+.saida__it{border-top:1px solid var(--borda);padding-top:10px;margin-top:10px}.saida__tit{margin:0;font-size:15px}
+.card.saida{border:2px solid var(--ok)}.campos label:has([data-r=q]){grid-column:1/-1}.reg+.reg{border-top:1px solid var(--borda);padding-top:10px;margin-top:10px}.saida__it+.saida__it{border-top:1px solid var(--borda);padding-top:10px;margin-top:10px}.saida__tit{margin:0;font-size:15px}
 h1{font-size:19px;margin:0 0 4px}h2{font-size:16px;margin:0 0 8px}
 .dica{font-size:13.5px;color:var(--texto3);margin:0 0 8px}
 .okmsg{margin:8px 0;color:var(--ok);font-weight:600;font-size:14.5px}
@@ -262,7 +262,8 @@ let ED=null; // registro em conferência (boletim de REDEC)
 let ED2=null; // lançamentos de órgão em conferência
 let ED3=null; // aviso de "todas as ocorrências atendidas"
 let ED4=null; // atualização de uma saída em andamento
-let PEND_ATU=''; // bloco #ATUALIZAÇÃO colado na tela inicial, esperando a escolha da saída
+let PEND_ATU='';
+let ED5=null,REG_VOLTA=null; // registros da planilha (abrir e corrigir o que foi enviado de qualquer aparelho) // bloco #ATUALIZAÇÃO colado na tela inicial, esperando a escolha da saída
 
 /* ---------- leitura do texto colado ---------- */
 const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'').slice(0,24)||'x';
@@ -400,11 +401,11 @@ const icone=r=>r.tipo==='Informe'?'📨':'🚨';
 const dm=d=>d?d.split('-').reverse().slice(0,2).join('/'):'';
 function estado(r){return r.erro&&r.rev>(r.srev||0)?['err','⚠️ recusado']:r.rev>(r.srev||0)?['fila','⏳ na fila']:['ok','✓ planilha']}
 function lista(){const el=$('lista');if(!el)return;
-  const todos=[...S.rs.map(r=>({r,em:r.em||0})),...S.ls.map(r=>({r,em:r.em||0,l:1}))].sort((a,b)=>b.em-a.em).slice(0,60);
+  const todos=[...S.rs.filter(r=>!(r.remoto&&!r.v)).map(r=>({r,em:r.em||0})),...S.ls.map(r=>({r,em:r.em||0,l:1}))].sort((a,b)=>b.em-a.em).slice(0,60);
   if(!todos.length){el.innerHTML='<p class="dica">Nada enviado ainda.</p>';return}
   el.innerHTML=todos.map(({r,l})=>{const [c,t]=estado(r);
     if(l)return`<button class="item" data-a="ver-l" data-id="${esc(r.id)}"><span class="ic">${ICONE_T[r.tipo]||'📈'}</span><span class="tx"><b>${esc(r.municipio||(r.extra&&r.extra.estado?'Estado (todos)':'Município?'))}</b><small>${esc(r.orgao)} · ${esc(ROT_T[r.tipo]||r.tipo)} · ${esc(dmhm(r.hora))}${resumoL(r)?' · '+esc(resumoL(r)):''}</small></span><span class="st ${c}">${t}</span></button>`;
-    return`<button class="item" data-a="ver" data-id="${esc(r.id)}"><span class="ic">${icone(r)}</span><span class="tx"><b>${esc(r.mun||'Município?')}</b><small>REDEC ${esc(r.redec)} · ${esc(dm(r.data))} · ${esc(r.hora)}${r.v>1?' · versão '+r.v:''}${r.tipo==='Mobilização'&&r.status==='Encerrada'?' · encerrada':''}</small></span><span class="st ${c}">${t}</span></button>`}).join('');
+    return`<button class="item" data-a="ver" data-id="${esc(r.id)}"><span class="ic">${icone(r)}</span><span class="tx"><b>${esc(r.mun||'Município?')}</b><small>REDEC ${esc(r.redec)} · ${esc(dm(r.data))} · ${esc(r.hora)}${r.v>1?' · versão '+r.v:''}${r.tipo==='Mobilização'&&r.status==='Encerrada'?' · encerrada':''}${r.remoto?' · ☁️ da planilha':''}</small></span><span class="st ${c}">${t}</span></button>`}).join('');
 }
 const OPC={sgv:['','Sim','Não'],se:['','Não','Sim – SE Nível I','Sim – SE Nível II','Sim','Em avaliação'],ajuda:['','Não','Sim','Em avaliação'],atend:['','Sim','Não']};
 const CAMPOS_ED=[['tipo','Tipo','tipo'],['redec','REDEC','redec'],['data','Data','date'],['hora','Hora','time'],['mun','Município','mun','f'],['vtr','VTR','text','','mob'],['status','Status','status','','mob'],['equipe','Equipe','text','f','mob'],['locais','Locais afetados','text','f'],['evento','Evento'],['cobrade','COBRADE'],
@@ -434,16 +435,22 @@ function telaConferir(){
   <div class="rodape"><button class="b" data-a="cancelar">✕ Cancelar</button><button class="b ok" data-a="enviar">✓ Enviar para a planilha</button></div>`;
   $('main').scrollTop=0;
 }
-function render(){topo();ED?telaConferir():ED2?telaConfOrg():ED3?telaAtender():ED4?telaAtualizar():telaColar()}
+function render(){topo();if(!ED&&!ED2&&!ED3&&!ED4&&!ED5&&REG_VOLTA){ED5=REG_VOLTA;REG_VOLTA=null}ED?telaConferir():ED2?telaConfOrg():ED3?telaAtender():ED4?telaAtualizar():ED5?telaRegistros():telaColar()}
 function enviar(){
   if(!ED.mun){toast('Escolha o município');return}if(!ED.redec){toast('Escolha a REDEC');return}
+  // corrigiu um número ou campo na conferência: leva a correção também para o texto do boletim
+  const ori=ED._id&&S.rs.find(r=>r.id===ED._id);
+  if(ori&&ED.texto&&!ED._mud){const L=String(ED.texto).split('\n');let mud=0;
+    for(const k in TXT_CAMPO)if(String(ED[k]??'')!==String(ori[k]??'')&&ED[k]!==undefined&&trocaCampo(L,TXT_CAMPO[k],ED[k]))mud=1;
+    if(ED.atual&&ED.atual!==ori.atual&&ED.tipo!=='Informe'){poeAtual(L,ED.atual);mud=1}
+    if(mud)ED.texto=L.join('\n')}
   gravar(ED);
 }
 // grava um registro de REDEC (novo, corrigido ou atualização de saída) e manda para a fila
 function gravar(X,msg){
   const id=X._id||chave(X),i=S.rs.findIndex(r=>r.id===id),ant=i>=0?S.rs[i]:null;
   const R=Object.assign({},X,{id,v:(ant?.v||0)+1,rev:(ant?.rev||0)+1,srev:ant?.srev||0,erro:'',em:Date.now()});
-  R.aberta=X._fim?false:R.tipo==='Mobilização'?R.status!=='Encerrada':ant?ant.aberta!==false:true;
+  R.aberta=X._fim||X.remoto||ant?.remoto?false:R.tipo==='Mobilização'?R.status!=='Encerrada':ant?ant.aberta!==false:true;
   delete R._id;delete R._mud;delete R._fim;
   if(i>=0)S.rs.splice(i,1);S.rs.unshift(R);S.del=S.del.filter(x=>x!==id);ED=null;ED4=null;salvar();render();
   toast(msg||(S.cfg.url?(navigator.onLine?'Enviando…':'Sem sinal: fica na fila'):'Guardado neste aparelho'));sync(false);
@@ -535,6 +542,63 @@ function aplicarAtualizacao(id,hora,bruto,fim){
   if(mud.length){ED=R;ED._mud=[...fatos.map(f=>f[0]+' – '+ponto(cap(f[1]))),...mud];ED4=null;render();toast('Confira o que mudou e envie');return}
   gravar(R,fim?'Saída encerrada':(S.cfg.url?(navigator.onLine?'Atualização enviada':'Sem sinal: a atualização fica na fila'):'Atualização guardada neste aparelho'));
 }
+/* ---------- registros da planilha: abrir e corrigir o que foi enviado de qualquer aparelho ---------- */
+const podeRegistros=()=>ehAdm()||S.cfg.perfil==='REDEC';
+async function getJ(params){const u=S.cfg.url+(S.cfg.url.includes('?')?'&':'?')+'t='+encodeURIComponent(S.cfg.token)+'&'+new URLSearchParams(Object.assign({},params,{_:Date.now()}));
+  const r=await fetch(u,{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'recusado');return j}
+// linha da planilha → registro do app
+function daPlanilha(j){const m=j.missao,u=(j.municipios||[])[0]||{},tx=v=>v===undefined||v===null?'':String(v),n=(t,v)=>tx(t)!==''?tx(t):tx(v);
+  const ocs=(j.ocorrencias||[]).slice().sort((a,b)=>(+String(a.oc_id).split('-o').pop()||0)-(+String(b.oc_id).split('-o').pop()||0)).map(o=>tx(o.descricao)).filter(Boolean);
+  return{id:tx(m.missao_id),tipo:tx(m.tipo)||'Mobilização',redec:tx(+m.redec),data:tx(m.data).slice(0,10),vtr:tx(m.vtr),equipe:tx(m.equipe),hora:tx(m.hora_atualizacao),mun:tx(u.municipio||m.destino),cobrade:tx(m.cobrade||u.cobrade),
+    atual:tx(m.situacao_atual),status:tx(m.status)||(m.tipo==='Informe'?'':'Ativa'),texto:tx(m.boletim)||tx(u.texto_original),sgv:tx(m.sisgeo_vinculado),sge:tx(m.sisgeo_evento),sgo:tx(m.sisgeo_ocorrencia),
+    linha:(j.linha||[]).slice().sort((a,b)=>(+a.ordem||0)-(+b.ordem||0)).map(l=>({hora:tx(l.hora),texto:tx(l.texto)})),
+    atend:tx(u.atendidas),desabrig:n(u.desabrigados_txt,u.desabrigados),desaloj:n(u.desalojados_txt,u.desalojados),afet:n(u.afetados_txt,u.afetados),obitos:n(u.obitos_txt,u.obitos),apoio:n(u.pontos_apoio_txt,u.pontos_apoio),abrigos:n(u.abrigos_txt,u.abrigos),
+    se:tx(u.se),ajuda:tx(u.ajuda),fonte:tx(u.fonte),feridos:n(u.feridos_txt,u.feridos),desaparec:n(u.desaparecidos_txt,u.desaparecidos),danosMat:tx(u.danos_materiais),locais:tx(u.locais_afetados),sitOp:tx(u.situacao_operacional),evento:tx(u.evento),cenario:tx(u.cenario),ocs,comDados:true}}
+// guarda neste aparelho uma cópia já sincronizada (não reenvia nada)
+function guardarCopia(R){const i=S.rs.findIndex(x=>x.id===R.id),ant=i>=0?S.rs[i]:null,rv=Math.max(ant?.rev||0,1);
+  const C=Object.assign({},R,{v:ant?.v||0,rev:rv,srev:rv,erro:'',em:ant?.em||Date.now(),remoto:ant?!!ant.remoto:true,aberta:ant?ant.aberta:false});
+  if(i>=0)S.rs.splice(i,1,C);else S.rs.push(C);salvar();return C}
+// antes de corrigir ou atualizar um registro deste aparelho: se alguém mudou na planilha, traz a versão de lá
+async function maisRecente(id){const r=S.rs.find(x=>x.id===id);
+  if(!r||!S.cfg.url||!S.cfg.token||!navigator.onLine||!podeRegistros()||r.rev>(r.srev||0))return r;
+  try{const j=await Promise.race([getJ({so:'registro',id}),new Promise((_,x)=>setTimeout(()=>x(new Error('tempo')),7000))]);
+    const R=daPlanilha(j);let dif=true;try{dif=JSON.stringify(pack(R))!==JSON.stringify(pack(Object.assign({linha:[],ocs:[]},r)))}catch(_){}
+    if(dif){Object.assign(r,R);salvar();toast('Trouxe a versão mais recente da planilha')}}catch(e){}
+  return r}
+function telaRegistros(){const E=ED5;
+  $('main').innerHTML=`<section class="card"><div class="cab"><span class="tag">🗂️ Registros da planilha</span><span class="dica">${ehAdm()?'todas as REDECs':'REDEC '+esc(S.cfg.redec||'')}</span></div>
+  <p class="dica">Boletins e informes já enviados, de qualquer aparelho. Abra um para corrigir, inclusive os encerrados. Ao enviar, a planilha substitui o registro, sem duplicar.</p>
+  <div class="campos"><label>Período<select data-r="dias">${[[7,'7 dias'],[30,'30 dias'],[60,'60 dias'],[180,'6 meses'],[365,'1 ano']].map(([v,t])=>`<option value="${v}"${+E.dias===v?' selected':''}>${t}</option>`).join('')}</select></label>
+  ${ehAdm()?`<label>REDEC<select data-r="redec"><option value="">Todas</option>${Object.keys(REDECS).map(k=>`<option value="${k}"${String(E.redec)===k?' selected':''}>REDEC ${k} – ${esc(REDECS[k][0])}</option>`).join('')}</select></label>`:''}
+  <label>Buscar<input type="search" data-r="q" value="${esc(E.q||'')}" placeholder="município, VTR, situação…"></label></div>
+  <div id="reg-lista">${listaRegistros()}</div></section>
+  <div class="rodape"><button class="b" data-a="reg-voltar">← Voltar</button><button class="b" data-a="reg-carregar">⟳ Recarregar</button></div>`}
+function listaRegistros(){const E=ED5;
+  if(E.carregando)return'<p class="dica">Buscando na planilha…</p>';if(E.erro)return`<ul class="avisos"><li>${esc(E.erro)}</li></ul>`;if(!E.lista)return'';
+  const q=norm(E.q||''),L=E.lista.filter(r=>!q||norm([r.municipios.join(' '),r.vtr,r.situacao,r.operador,'redec '+r.redec,r.status,r.tipo].join(' ')).includes(q));
+  if(!L.length)return'<p class="dica">Nenhum registro nesse filtro.</p>';
+  return`<p class="dica">${L.length} registro(s)</p>`+L.map(r=>`<div class="reg"><p class="saida__tit">${r.tipo==='Informe'?'📨':'🚨'} <b>${esc(r.municipios.join(', ')||'—')}</b> · REDEC ${esc(r.redec)} · ${esc(dm(r.data))} ${esc(r.hora)}${r.vtr?' · '+esc(r.vtr):''}${r.tipo!=='Informe'?` · <b>${esc(r.status||'—')}</b>`:''}</p>
+    <p class="dica" style="margin:2px 0 6px">${esc(r.situacao)}${r.operador?' · enviado por '+esc(r.operador):''}</p>
+    <div class="acoes"><button class="b pri" data-a="reg-abrir" data-id="${esc(r.id)}">✏️ Corrigir</button>${r.tipo!=='Informe'&&r.status!=='Encerrada'?`<button class="b" data-a="reg-atualizar" data-id="${esc(r.id)}">➕ Atualizar</button>`:''}<button class="b" data-a="reg-copiar" data-id="${esc(r.id)}">📋 Copiar</button><button class="b" data-a="reg-excluir" data-id="${esc(r.id)}">🗑️ Excluir</button></div></div>`).join('')}
+async function carregarRegistros(){if(!ED5)return;
+  if(!S.cfg.url||!S.cfg.token){ED5.erro='Configure a planilha no menu ☰.';render();return}
+  if(!navigator.onLine){ED5.erro='Sem internet: esta lista vem da planilha.';render();return}
+  ED5.carregando=true;ED5.erro='';render();
+  try{const j=await getJ(Object.assign({so:'registros',dias:ED5.dias},ED5.redec?{redec:ED5.redec}:{}));
+    if(!Array.isArray(j.registros))throw new Error('A planilha ainda está com o Apps Script antigo. Instale o código novo (setup e Nova versão) para usar esta lista.');ED5.lista=j.registros}
+  catch(e){ED5.erro=e.message||'Não consegui buscar na planilha.'}
+  if(ED5){ED5.carregando=false;render()}}
+async function abrirRegistro(id,modo){toast('Abrindo…');let j;
+  try{j=await getJ({so:'registro',id})}catch(e){toast(e.message||'Sem conexão');return}
+  const loc=S.rs.find(x=>x.id===id),C=loc&&loc.rev>(loc.srev||0)?loc:guardarCopia(daPlanilha(j));
+  if(C===loc&&loc.rev>(loc.srev||0))toast('Há alteração deste aparelho ainda não enviada: abrindo a versão daqui');
+  if(modo==='copiar'){copiar(C.texto||'','Boletim copiado');return}
+  REG_VOLTA=ED5;ED5=null;
+  if(modo==='atualizar')ED4={id,hora:agora(),texto:''};else ED=Object.assign(clone(C),{_id:id,comDados:true});
+  render()}
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.r;if(!k||!ED5||k!=='q')return;ED5.q=e.target.value;const el=$('reg-lista');if(el)el.innerHTML=listaRegistros()});
+document.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.r;if(!k||!ED5||k==='q')return;ED5[k]=e.target.value;carregarRegistros()});
+
 function escolherSaida(t){const A=abertas();
   if(!A.length){toast('Nenhuma saída em andamento neste aparelho. Cole o boletim completo.');return}
   if(A.length===1){aplicarAtualizacao(A[0].id,agora(),t,false);return}
@@ -554,6 +618,7 @@ const QUEM_PROMPT={REDEC:['REDECs','boletim de mobilização operacional ou info
 const botaoPrompt=k=>{const [quem,ass]=QUEM_PROMPT[k];return`<button class="b bp" data-a="${k==='REDEC'?'prompt':'prompt-org'}" data-p="${k}">🤖<span><b>Prompt ${esc(quem)}</b><small>${esc(ass)}</small></span></button>`};
 function menu(){folha(`<h2>Menu</h2><div class="menu">
   ${(ehOrgao()?(S.cfg.perfil==='CEMADEN'?['CEMADEN','RIOS']:S.cfg.perfil==='CESTAD'?['SISGEO','CESTAD']:[S.cfg.perfil]):ehAdm()?['REDEC','SISGEO','CESTAD','CEMADEN','RIOS','CGREE']:['REDEC','SISGEO']).map(botaoPrompt).join('')}
+  ${podeRegistros()?'<button class="b" data-a="registros">🗂️ Registros da planilha (abrir e corrigir)</button>':''}
   <button class="b" data-a="imprensa">🔗 Enviar link de imprensa ou rede social</button>
   <a class="b" href="${linkPainel()}" target="_blank" rel="noopener">📊 Abrir o painel</a>
   <button class="b" data-a="sync">⟳ Enviar o que está na fila</button>
@@ -1073,7 +1138,15 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=Object.fromEnt
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==='ler'){const t=$('colar').value.trim();if(t.length<20){toast('Cole o texto primeiro');return}lerColadoApp(t)}
   else if(a==='enviar-org')enviarOrg();
-  else if(a==='atualizar'){ED4={id,hora:agora(),texto:''};render()}
+  else if(a==='atualizar'){maisRecente(id).then(()=>{ED4={id,hora:agora(),texto:''};render()})}
+  else if(a==='registros'){fecha();ED5={dias:30,redec:'',q:'',lista:null};carregarRegistros()}
+  else if(a==='reg-voltar'){ED5=null;REG_VOLTA=null;render()}
+  else if(a==='reg-carregar')carregarRegistros();
+  else if(a==='reg-abrir')abrirRegistro(id,'corrigir');
+  else if(a==='reg-atualizar')abrirRegistro(id,'atualizar');
+  else if(a==='reg-copiar')abrirRegistro(id,'copiar');
+  else if(a==='reg-excluir'){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Toque de novo para excluir da planilha';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='🗑️ Excluir'}},3500);return}
+    if(!S.del.includes(id))S.del.push(id);S.rs=S.rs.filter(x=>x.id!==id);if(ED5&&ED5.lista)ED5.lista=ED5.lista.filter(x=>x.id!==id);salvar();render();sync(false);toast('Excluído da planilha')}
   else if(a==='encerrar'){const r=S.rs.find(x=>x.id===id);if(!r)return;
     if(r.tipo==='Informe'){r.aberta=false;salvar();render();toast('Acompanhamento encerrado (o informe continua na planilha)')}
     else{ED4={id,hora:agora(),texto:'Retorno da equipe à base da REDEC '+r.redec+'. Missão encerrada.',fim:true};render()}}
@@ -1095,7 +1168,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
   else if(a==='cancelar'){ED=null;render()}
   else if(a==='ver')ver(id);
   else if(a==='copiar-txt')copiar(S.rs.find(r=>r.id===id)?.texto||'','Boletim copiado (sem o bloco #DADOS)');
-  else if(a==='corrigir'){const r=S.rs.find(x=>x.id===id);ED=Object.assign(clone(r),{_id:r.id,comDados:true});fecha();render()}
+  else if(a==='corrigir'){fecha();maisRecente(id).then(r=>{if(!r)return;ED=Object.assign(clone(r),{_id:r.id,comDados:true});render()})}
   else if(a==='excluir'){if(!b.dataset.armed){b.dataset.armed=1;b.textContent='Toque de novo para excluir';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='🗑️ Excluir'}},3500);return}
     const r=S.rs.find(x=>x.id===id);if(r&&(r.srev||0)>0)S.del.push(id);S.rs=S.rs.filter(x=>x.id!==id);salvar();fecha();lista();topo();sync(false);toast('Excluído'+(r&&r.srev?' (sai da planilha também)':''))}
   else if(a==='prompt')copiar(P_IA,'Prompt copiado. Cole na sua IA como primeira mensagem.');
