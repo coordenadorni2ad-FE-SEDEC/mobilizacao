@@ -273,7 +273,7 @@ const semAst=t=>t.replace(/\*\*?([^*\n]+?)\*\*?/g,'$1');
 function limpar(t){return String(t||'').replace(/\r/g,'').replace(/^\s*```[a-z]*\s*$/gim,'').replace(/\n{3,}/g,'\n\n').trim()}
 function separar(t){const L=t.split('\n');const i=L.findIndex(l=>/^\W*(#\s*dados|dados para (a )?planilha)\b/i.test(semAst(l)));
   return i<0?{corpo:t.trim(),dados:''}:{corpo:L.slice(0,i).join('\n').replace(/\s+$/,''),dados:L.slice(i+1).join('\n')}}
-const CHAVES=[[/^sisgeo vinc|^vinculad[ao] (a|ao) (evento )?sisgeo/,'sgv'],[/^(evento sisgeo|n\W{0,2}\s*(do\s+)?evento sisgeo)/,'sge'],[/^(ocorrencia sisgeo|n\W{0,2}\s*(da\s+)?ocorrencia sisgeo)/,'sgo'],[/^tipo/,'tipo'],[/^redec/,'redec'],[/^data/,'data'],[/^(hora|horario)/,'hora'],[/^(vtr|viatura)/,'vtr'],[/^equipe/,'equipe'],[/^munic/,'mun'],[/^(locais|localidade|bairro)/,'locais'],[/^evento/,'evento'],[/^cobrade/,'cobrade'],[/^desabrig/,'desabrig'],[/^desaloj/,'desaloj'],[/^afetad/,'afet'],[/^obito/,'obitos'],[/^ferid/,'feridos'],[/^desaparec/,'desaparec'],[/^pontos? de apoio/,'apoio'],[/^abrigo/,'abrigos'],[/^danos/,'danosMat'],[/atendid/,'atend'],[/^ocorr/,'ocs'],[/^(se|situacao de emergencia)\b/,'se'],[/^ajuda/,'ajuda'],[/^situacao atual/,'atual'],[/^(situacao operacional|acoes)/,'sitOp'],[/^cenario/,'cenario'],[/^status/,'status'],[/^fonte/,'fonte']];
+const CHAVES=[[/^(coordenadas?|localizacao|gps|lat\s*\/?\s*lon|posicao)/,'coord'],[/^sisgeo vinc|^vinculad[ao] (a|ao) (evento )?sisgeo/,'sgv'],[/^(evento sisgeo|n\W{0,2}\s*(do\s+)?evento sisgeo)/,'sge'],[/^(ocorrencia sisgeo|n\W{0,2}\s*(da\s+)?ocorrencia sisgeo)/,'sgo'],[/^tipo/,'tipo'],[/^redec/,'redec'],[/^data/,'data'],[/^(hora|horario)/,'hora'],[/^(vtr|viatura)/,'vtr'],[/^equipe/,'equipe'],[/^munic/,'mun'],[/^(locais|localidade|bairro)/,'locais'],[/^evento/,'evento'],[/^cobrade/,'cobrade'],[/^desabrig/,'desabrig'],[/^desaloj/,'desaloj'],[/^afetad/,'afet'],[/^obito/,'obitos'],[/^ferid/,'feridos'],[/^desaparec/,'desaparec'],[/^pontos? de apoio/,'apoio'],[/^abrigo/,'abrigos'],[/^danos/,'danosMat'],[/atendid/,'atend'],[/^ocorr/,'ocs'],[/^(se|situacao de emergencia)\b/,'se'],[/^ajuda/,'ajuda'],[/^situacao atual/,'atual'],[/^(situacao operacional|acoes)/,'sitOp'],[/^cenario/,'cenario'],[/^status/,'status'],[/^fonte/,'fonte']];
 const NUMERICOS=['desabrig','desaloj','afet','obitos','feridos','desaparec','apoio','abrigos'];
 const dataISO=v=>{const d=String(v).match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);return d?(d[3].length===2?'20'+d[3]:d[3])+'-'+pad(+d[2])+'-'+pad(+d[1]):''};
 const horaHM=v=>{const x=String(v).match(/(\d{1,2})\s*[:h]\s*(\d{2})?/);return x&&+x[1]<24?pad(+x[1])+':'+pad(+(x[2]||0)):''};
@@ -312,6 +312,8 @@ function ler(bruto){
     else if(k==='se')R.se=seNorm(v);else if(k==='ajuda')R.ajuda=simNao(v);else if(k==='atend')R.atend=simNao(v);else if(k==='sgv')R.sgv=simNao(v);
     else if(k==='status')R.status=/encerr|finaliz|conclu/.test(norm(v))?'Encerrada':'Ativa';
     else R[k]=v}
+  if(!R.coord){const l=lin.find(l=>/coordenadas|localiza[cç][aã]o|\bgps\b|maps\./i.test(l)&&lerCoord(l));if(l)R.coord=l}
+  if(R.coord){const c=lerCoord(R.coord);if(c)R.coord=fmtCoord(c)}
   if((R.sge||R.sgo)&&!R.sgv)R.sgv='Sim';
   R.locais=[...new Map(String(R.locais||'').split(/\s*[,;]\s*/).filter(Boolean).map(s=>[norm(s),s])).values()].join(', ');
   if(!R.redec)R.redec=String(REDEC_DE(R.mun)||S.cfg.redec||'');
@@ -322,6 +324,8 @@ function ler(bruto){
   return R;
 }
 function avisos(R){const a=[];
+  if(R.coord){const c=lerCoord(R.coord);if(!c)a.push('Coordenadas não reconhecidas: use graus decimais (ex.: -22.54321, -44.12345)');else if(!noRJ(c))a.push('As coordenadas caem fora do RJ: confira')}
+  (R.ocs||[]).forEach(o=>{const c=ocCoord(o).c;if(c&&!noRJ(c))a.push('Coordenadas fora do RJ na ocorrência: '+o.slice(0,50))});
   if(!R.mun)a.push('Município não identificado. Escolha na lista.');
   if(!R.redec)a.push('REDEC não identificada.');
   const rm=REDEC_DE(R.mun);if(R.mun&&rm&&R.redec&&rm!=R.redec)a.push(R.mun+' é da REDEC '+rm+' – '+REDECS[rm][0]+'.');
@@ -333,15 +337,40 @@ function avisos(R){const a=[];
 
 /* ---------- planilha ---------- */
 const num=x=>{const s=String(x??'');const r=s.match(/(\d+)/);return r?+r[1]:null};
-function pack(R){const mid=R.id+'-m1';
-  return{id:R.id,tipo:R.tipo,redec:+R.redec,redec_nome:REDECS[R.redec]?.[0]||'',data:R.data,vtr:R.vtr,equipe:R.equipe,saida:R.linha[0]?.hora||R.hora,destino:R.mun,cobrade:R.cobrade,hora_atualizacao:R.hora,situacao_atual:R.atual||R.sitOp,status:R.status,lat:'',lon:'',boletim:R.texto,
+/* ---------- coordenadas ---------- */
+// Aceita graus decimais (-22.5432, -44.1234), graus/minutos/segundos (22°32'35"S 44°07'24"W),
+// decimais com hemisfério (22.5432 S, 44.1234 W) e links do Google Maps (…@-22.54,-44.12 ou ?q=-22.54,-44.12).
+// O RJ fica ao sul e a oeste: número sem sinal nessa faixa vira negativo.
+const RX_DMS=/(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:[.,]\d+)?)?\s*(?:["″”]|'')?\s*([NSLOWE])\b/gi;
+const RX_DEC=/(-?\d{1,2}[.,]\d{3,})\s*°?\s*([NS])?\s*[,;\s]\s*(-?\d{1,3}[.,]\d{3,})\s*°?\s*([LOWE])?\b/i;
+function lerCoord(s){s=String(s||'');if(!s)return null;
+  const ok=(a,b)=>{if(!isFinite(a)||!isFinite(b)||Math.abs(a)>90||Math.abs(b)>180)return null;if(a>=20&&a<=24)a=-a;if(b>=40&&b<=46)b=-b;return[+a.toFixed(6),+b.toFixed(6)]};
+  let m=s.match(/[@=](-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);if(m)return ok(+m[1],+m[2]);
+  m=s.match(/\blat\w*\W{0,3}(-?\d{1,2}[.,]\d+)\W{1,6}lon\w*\W{0,3}(-?\d{1,3}[.,]\d+)/i);if(m)return ok(+m[1].replace(',','.'),+m[2].replace(',','.'));
+  const v=[];let x;RX_DMS.lastIndex=0;
+  while((x=RX_DMS.exec(s))&&v.length<2){let g=+x[1]+(+x[2])/60+(+String(x[3]||0).replace(',','.'))/3600;if(/[SOW]/i.test(x[4]))g=-g;v.push([g,x[4].toUpperCase()])}
+  if(v.length===2){const la=v.find(y=>/[NS]/.test(y[1])),lo=v.find(y=>/[LOWE]/.test(y[1]));if(la&&lo)return ok(la[0],lo[0])}
+  m=s.match(RX_DEC);
+  if(m){let a=+m[1].replace(',','.'),b=+m[3].replace(',','.');if(m[2]&&/S/i.test(m[2]))a=-Math.abs(a);if(m[4]&&/[OW]/i.test(m[4]))b=-Math.abs(b);return ok(a,b)}
+  return null}
+const fmtCoord=c=>c[0].toFixed(5)+', '+c[1].toFixed(5);
+const noRJ=c=>c&&c[0]>=-23.5&&c[0]<=-20.6&&c[1]>=-45.2&&c[1]<=-40.8;
+const linkMapa=c=>'https://www.google.com/maps?q='+c[0]+','+c[1];
+// tira as coordenadas do texto de uma ocorrência (elas vão para lat/lon)
+const tirarCoord=t=>String(t).replace(/https?:\/\/\S*(maps|goo\.gl)\S*/gi,'').replace(RX_DMS,'').replace(RX_DEC,'').replace(/\blat\w*\W{0,3}-?\d{1,2}[.,]\d+\W{1,6}lon\w*\W{0,3}-?\d{1,3}[.,]\d+/gi,'').replace(/[([]\s*(coord\w*|gps|lat\s*\/?\s*lon|localiza\S*)?\s*:?\s*[)\]]/gi,'').replace(/\b(coordenadas?|gps)\s*:?\s*$/i,'').replace(/\s+([.,;:!?])/g,'$1').replace(/\s*[-–,;:]\s*$/,'').replace(/\s{2,}/g,' ').trim();
+const noBR=c=>c&&c[0]>=-34&&c[0]<=5.5&&c[1]>=-74&&c[1]<=-28;
+// numa ocorrência só vale coordenada dentro do Brasil (evita confundir números como "1.500, 2.000")
+const ocCoord=d=>{const c=lerCoord(d);return noBR(c)?{c,txt:ponto(cap(tirarCoord(d)||d))}:{c:null,txt:d}};
+
+function pack(R){const mid=R.id+'-m1',pc=lerCoord(R.coord);
+  return{id:R.id,tipo:R.tipo,redec:+R.redec,redec_nome:REDECS[R.redec]?.[0]||'',data:R.data,vtr:R.vtr,equipe:R.equipe,saida:R.linha[0]?.hora||R.hora,destino:R.mun,cobrade:R.cobrade,hora_atualizacao:R.hora,situacao_atual:R.atual||R.sitOp,status:R.status,lat:pc?pc[0]:'',lon:pc?pc[1]:'',boletim:R.texto,
   sisgeo_vinculado:R.sgv||'',sisgeo_evento:R.sge||'',sisgeo_ocorrencia:R.sgo||'',
   linha:R.linha.map((l,i)=>({ordem:i+1,hora:l.hora,texto:l.texto})),
   municipios:R.mun?[{id:mid,municipio:R.mun,redec_municipio:REDEC_DE(R.mun),bairro:'',rua:'',cobrade:R.cobrade,atendidas:R.atend,pendencias:'',
     desabrigados:num(R.desabrig),desabrigados_txt:R.desabrig,desalojados:num(R.desaloj),desalojados_txt:R.desaloj,afetados:num(R.afet),afetados_txt:R.afet,obitos:num(R.obitos),obitos_txt:R.obitos,
     pontos_apoio:num(R.apoio),pontos_apoio_txt:R.apoio,abrigos:num(R.abrigos),abrigos_txt:R.abrigos,se:R.se,se_obs:'',ajuda:R.ajuda,ajuda_obs:'',fonte:R.fonte,
     feridos:num(R.feridos),feridos_txt:R.feridos,desaparecidos:num(R.desaparec),desaparecidos_txt:R.desaparec,danos_materiais:R.danosMat,locais_afetados:R.locais,situacao_operacional:R.sitOp,evento:R.evento,cenario:R.cenario,texto_original:R.texto,
-    ocorrencias:R.ocs.map((d,i)=>{const t=TIPOS.find(([re])=>re.test(norm(d)));return{id:R.id+'-o'+(i+1),tipo:t?t[1]:'',gravidade:t?t[2]:'',status:R.atend==='Sim'?'Atendida':'Pendente',descricao:d,lat:'',lon:''}})}]:[]}}
+    ocorrencias:R.ocs.map((d0,i)=>{const {c,txt:d}=ocCoord(d0),t=TIPOS.find(([re])=>re.test(norm(d)));return{id:R.id+'-o'+(i+1),tipo:t?t[1]:'',gravidade:t?t[2]:'',status:R.atend==='Sim'?'Atendida':'Pendente',descricao:d,lat:c?c[0]:'',lon:c?c[1]:''}})}]:[]}}
 let ocupado=false;
 const pendentes=()=>S.atq.length+S.rs.filter(r=>r.rev>(r.srev||0)).length+S.del.length+S.ls.filter(r=>r.rev>(r.srev||0)).length+S.lsDel.length;
 async function sync(manual){
@@ -408,7 +437,7 @@ function lista(){const el=$('lista');if(!el)return;
     return`<button class="item" data-a="ver" data-id="${esc(r.id)}"><span class="ic">${icone(r)}</span><span class="tx"><b>${esc(r.mun||'Município?')}</b><small>REDEC ${esc(r.redec)} · ${esc(dm(r.data))} · ${esc(r.hora)}${r.v>1?' · versão '+r.v:''}${r.tipo==='Mobilização'&&r.status==='Encerrada'?' · encerrada':''}${r.remoto?' · ☁️ da planilha':''}</small></span><span class="st ${c}">${t}</span></button>`}).join('');
 }
 const OPC={sgv:['','Sim','Não'],se:['','Não','Sim – SE Nível I','Sim – SE Nível II','Sim','Em avaliação'],ajuda:['','Não','Sim','Em avaliação'],atend:['','Sim','Não']};
-const CAMPOS_ED=[['tipo','Tipo','tipo'],['redec','REDEC','redec'],['data','Data','date'],['hora','Hora','time'],['mun','Município','mun','f'],['vtr','VTR','text','','mob'],['status','Status','status','','mob'],['equipe','Equipe','text','f','mob'],['locais','Locais afetados','text','f'],['evento','Evento'],['cobrade','COBRADE'],
+const CAMPOS_ED=[['tipo','Tipo','tipo'],['redec','REDEC','redec'],['data','Data','date'],['hora','Hora','time'],['mun','Município','mun','f'],['vtr','VTR','text','','mob'],['status','Status','status','','mob'],['equipe','Equipe','text','f','mob'],['locais','Locais afetados','text','f'],['coord','📍 Coordenadas do local (lat, lon)','coord','f'],['evento','Evento'],['cobrade','COBRADE'],
   ['desabrig','Desabrigados'],['desaloj','Desalojados'],['afet','Afetados'],['obitos','Óbitos'],['feridos','Feridos'],['desaparec','Desaparecidos'],['apoio','Pontos de apoio'],['abrigos','Abrigos'],
   ['se','Situação de Emergência','opc'],['ajuda','Ajuda humanitária','opc'],['atend','Ocorrências atendidas?','opc'],['sgv','Vinculada a evento SISGEO?','opc'],['sge','Nº do evento SISGEO'],['sgo','Nº da(s) ocorrência(s) SISGEO'],['ocs','Ocorrências (uma por linha)','area','f'],['danosMat','Danos materiais','area','f'],['atual','Situação atual','area','f'],['fonte','Fonte','text','f']];
 function campo([k,rot,tp='text',larg='',so]){
@@ -419,6 +448,9 @@ function campo([k,rot,tp='text',larg='',so]){
   else if(tp==='redec')inp=`<select data-k="redec"><option value="">—</option>${Object.keys(REDECS).map(r=>`<option value="${r}" ${v==r?'selected':''}>${r} – ${REDECS[r][0]}</option>`).join('')}</select>`;
   else if(tp==='mun')inp=`<select data-k="mun"><option value="">— escolha —</option>${v&&!REDEC_DE(v)?`<option selected>${esc(v)}</option>`:''}${Object.entries(REDECS).map(([r,[n,ms]])=>`<optgroup label="REDEC ${r} – ${n}">${ms.map(m=>`<option ${m===v?'selected':''}>${m}</option>`).join('')}</optgroup>`).join('')}</select>`;
   else if(tp==='opc'){const o=OPC[k],lista=v&&!o.includes(v)?[...o,v]:o;inp=`<select data-k="${k}" class="${v?'':'vazio'}">${lista.map(x=>`<option value="${esc(x)}" ${x===v?'selected':''}>${x?esc(k==='se'&&x==='Sim'?'Sim (nível não informado)':x):'Não informado'}</option>`).join('')}</select>`}
+  else if(tp==='coord'){const c=lerCoord(v);inp=`<input data-k="coord" type="text" inputmode="decimal" value="${esc(v)}" placeholder="-22.54321, -44.12345 ou link do mapa">
+    <span class="acoes" style="margin-top:6px"><button type="button" class="b" data-a="geo">📍 Usar minha localização</button>${c?`<a class="b" href="${linkMapa(c)}" target="_blank" rel="noopener">🗺️ Ver no mapa</a>`:''}</span>
+    <small class="dica">Ponto da equipe ou da situação no painel. Para marcar uma ocorrência, ponha as coordenadas na linha dela: <i>Deslizamento na Rua A (-22.54321, -44.12345)</i>.</small>`}
   else if(tp==='area')inp=`<textarea data-k="${k}" rows="${k==='ocs'?Math.max(3,ED.ocs.length+1):3}">${esc(v)}</textarea>`;
   else inp=`<input data-k="${k}" type="${tp}" value="${esc(v)}"${NUMERICOS.includes(k)?' inputmode="numeric"':''}>`;
   return`<label${cl}>${rot}${inp}</label>`;
@@ -471,7 +503,9 @@ function telaAtualizar(){const r=S.rs.find(x=>x.id===ED4.id);if(!r){ED4=null;ren
   $('main').innerHTML=`<section class="card"><div class="cab"><span class="tag">${ED4.fim?'✅ Encerrar saída':'➕ Atualizar saída'}</span><span class="dica">${icone(r)} ${esc(r.mun)} · REDEC ${esc(r.redec)} · ${esc(dm(r.data))}${r.vtr?' · '+esc(r.vtr):''}</span></div>
   ${ED4.fim?'<p class="dica">Confira a hora e o texto do encerramento. A saída fica como encerrada na planilha e sai da lista de andamento.</p>'
   :'<p class="dica">Escreva só o que aconteceu agora. Exemplo: <i>Reunião com o prefeito realizada; vai decretar SE e pediu 2 kits de ajuda humanitária.</i> Para mudar números (desalojados, novas ocorrências etc.), cole aqui o bloco <b>#ATUALIZAÇÃO</b> que a IA devolve.</p>'}
-  <div class="campos"><label>Hora do fato<input type="time" id="atu-hora" value="${esc(ED4.hora)}"></label></div>
+  <div class="campos"><label>Hora do fato<input type="time" id="atu-hora" value="${esc(ED4.hora)}"></label>
+  <label>📍 Coordenadas (opcional)<input type="text" id="atu-coord" inputmode="decimal" value="${esc(ED4.coord||'')}" placeholder="${esc(r.coord||'-22.54321, -44.12345')}"></label></div>
+  <div class="acoes"><button type="button" class="b" data-a="geo" data-alvo="atu">📍 Usar minha localização</button></div>
   <textarea id="colar" class="colar" placeholder="O que aconteceu…" aria-label="Atualização">${esc(ED4.texto)}</textarea>
   <div class="acoes"><button class="b" data-a="colar-clip">📋 Colar</button></div>
   ${r.linha?.length?`<details><summary>Já registrado nesta saída (${r.linha.length})</summary><ol class="lt">${r.linha.map(l=>`<li><b>${esc(l.hora)}</b> ${esc(l.texto)}</li>`).join('')}</ol></details>`:''}
@@ -479,8 +513,8 @@ function telaAtualizar(){const r=S.rs.find(x=>x.id===ED4.id);if(!r){ED4=null;ren
   $('main').scrollTop=0}
 function blocoAtu(t){const L=t.split('\n'),i=L.findIndex(l=>/^\W*#\s*ATUALIZA/i.test(semAst(l)));if(i<0)return null;
   const out=[];for(const l of L.slice(i+1)){if(/^\s*```/.test(l)||/^\W*#\s*DADOS/i.test(semAst(l)))break;out.push(l)}return out}
-const ROT_MUD={desabrig:'desabrigados',desaloj:'desalojados',afet:'afetados',obitos:'óbitos',feridos:'feridos',desaparec:'desaparecidos',apoio:'pontos de apoio',abrigos:'abrigos',se:'SE',ajuda:'ajuda humanitária',atend:'ocorrências atendidas',sgv:'vínculo SISGEO',sge:'evento SISGEO',sgo:'ocorrência SISGEO',atual:'situação atual',status:'status',cobrade:'COBRADE',evento:'evento',locais:'locais afetados',danosMat:'danos materiais',fonte:'fonte',sitOp:'situação operacional',cenario:'cenário',vtr:'VTR',equipe:'equipe'};
-const TXT_CAMPO={desabrig:/^n\W{0,3}\s*de desabrigad/,desaloj:/^n\W{0,3}\s*de desalojad/,afet:/^n\W{0,3}\s*de afetad/,obitos:/^n\W{0,3}\s*de obitos/,apoio:/^n\W{0,3}\s*de pontos de apoio/,abrigos:/^n\W{0,3}\s*de abrigos/,se:/^declarou/,ajuda:/^solicitou/,atend:/^todas as ocorrencias/,cobrade:/^cobrade/,vtr:/^vtr\b/,equipe:/^equipe\b/};
+const ROT_MUD={coord:'coordenadas',desabrig:'desabrigados',desaloj:'desalojados',afet:'afetados',obitos:'óbitos',feridos:'feridos',desaparec:'desaparecidos',apoio:'pontos de apoio',abrigos:'abrigos',se:'SE',ajuda:'ajuda humanitária',atend:'ocorrências atendidas',sgv:'vínculo SISGEO',sge:'evento SISGEO',sgo:'ocorrência SISGEO',atual:'situação atual',status:'status',cobrade:'COBRADE',evento:'evento',locais:'locais afetados',danosMat:'danos materiais',fonte:'fonte',sitOp:'situação operacional',cenario:'cenário',vtr:'VTR',equipe:'equipe'};
+const TXT_CAMPO={coord:/^coordenadas/,desabrig:/^n\W{0,3}\s*de desabrigad/,desaloj:/^n\W{0,3}\s*de desalojad/,afet:/^n\W{0,3}\s*de afetad/,obitos:/^n\W{0,3}\s*de obitos/,apoio:/^n\W{0,3}\s*de pontos de apoio/,abrigos:/^n\W{0,3}\s*de abrigos/,se:/^declarou/,ajuda:/^solicitou/,atend:/^todas as ocorrencias/,cobrade:/^cobrade/,vtr:/^vtr\b/,equipe:/^equipe\b/};
 function trocaCampo(L,re,v){const i=L.findIndex(l=>re.test(norm(tiraIni(l))));if(i>=0)L[i]=L[i].replace(/([:?])\s*.*$/,'$1 '+v);return i>=0}
 function poeFato(L,R,hora,txt){const nova='▪️ '+hTxt(hora)+': '+txt;
   if(R.tipo!=='Informe'){
@@ -506,7 +540,7 @@ function poeOcs(L,novas){if(!novas.length)return;
   h=L.findIndex(l=>/ocorrencias e danos/.test(norm(l)));
   if(h>=0){let k=h+1;while(k<L.length&&L[k].trim()&&!L[k].trim().startsWith('👨'))k++;L.splice(k,0,...novas.map(o=>'▪️ '+o))}}
 const listaOcs=v=>v.split(/\s*[;|]\s*/).map(x=>x.replace(/^\d+[.)]\s*/,'').trim()).filter(x=>x.length>2).map(x=>ponto(cap(x)));
-function aplicarAtualizacao(id,hora,bruto,fim){
+function aplicarAtualizacao(id,hora,bruto,fim,coord){
   const r=S.rs.find(x=>x.id===id);if(!r){toast('Saída não encontrada neste aparelho');return}
   const t=limpar(bruto),bl=blocoAtu(t);
   // boletim inteiro colado: confere como hoje, preso a esta saída
@@ -527,19 +561,22 @@ function aplicarAtualizacao(id,hora,bruto,fim){
     if(NUMERICOS.includes(k))val=/^(nao|sem|nenhum|zero)\b/.test(norm(v))?'0':v;
     else if(k==='se')val=seNorm(v);else if(['ajuda','atend','sgv'].includes(k))val=simNao(v);
     else if(k==='status')val=/encerr|finaliz|conclu/.test(norm(v))?'Encerrada':'Ativa';
+    else if(k==='coord'){const c=lerCoord(v);if(!c)continue;val=fmtCoord(c)}
     if(k==='status'&&R.tipo==='Informe')continue;
     if(String(R[k]??'')===val)continue;
     R[k]=val;mud.push((ROT_MUD[k]||k)+': '+val);if(TXT_CAMPO[k])trocaCampo(L,TXT_CAMPO[k],val);if(k==='atual'){mudouAtual=true;poeAtual(L,val)}}
   if(soltas.length)fatos.push([h,soltas.join(' ')]);
+  if(coord){const c=lerCoord(coord);if(!c){toast('Coordenadas não reconhecidas: use graus decimais (ex.: -22.54321, -44.12345)');return}
+    const f=fmtCoord(c);if(f!==R.coord){R.coord=f;mud.push('coordenadas: '+f);if(!trocaCampo(L,/^coordenadas/,f)){const i=L.findIndex(l=>/^\W*VTR\b/i.test(semAst(l)));if(i>=0)L.splice(i+1,0,'📍 Coordenadas: '+f)}}}
   novas=novas.filter(o=>!R.ocs.some(x=>norm(x)===norm(o)));
-  if(!fatos.length&&!mud.length&&!novas.length){toast(bl?'O bloco #ATUALIZAÇÃO não trouxe nada novo':'Escreva o que aconteceu');return}
+  if(!fatos.length&&!mud.length&&!novas.length&&!coord){toast(bl?'O bloco #ATUALIZAÇÃO não trouxe nada novo':'Escreva o que aconteceu');return}
   for(const [hh,tx] of fatos){const f=ponto(cap(tx));let p=R.linha.length;while(p>0&&R.linha[p-1].hora>hh)p--;R.linha.splice(p,0,{hora:hh,texto:f});poeFato(L,R,hh,f)}
   if(fatos.length){const ult=fatos.map(f=>f[0]).sort().pop();if(!R.hora||ult>=R.hora||R.data!==hoje())R.hora=ult;trocaCampo(L,/^horario da atualizacao/,hTxt(R.hora));
     if(!mudouAtual&&R.tipo!=='Informe'){R.atual=ponto(cap(fatos[fatos.length-1][1]));poeAtual(L,R.atual)}}
   if(novas.length){R.ocs.push(...novas);poeOcs(L,novas);mud.push('novas ocorrências: '+novas.join(' '))}
   if(fim){if(R.tipo!=='Informe')R.status='Encerrada';R._fim=true}
   R.texto=L.join('\n');
-  if(mud.length){ED=R;ED._mud=[...fatos.map(f=>f[0]+' – '+ponto(cap(f[1]))),...mud];ED4=null;render();toast('Confira o que mudou e envie');return}
+  if(mud.length&&!(mud.length===1&&mud[0].startsWith('coordenadas')&&!bl)){ED=R;ED._mud=[...fatos.map(f=>f[0]+' – '+ponto(cap(f[1]))),...mud];ED4=null;render();toast('Confira o que mudou e envie');return}
   gravar(R,fim?'Saída encerrada':(S.cfg.url?(navigator.onLine?'Atualização enviada':'Sem sinal: a atualização fica na fila'):'Atualização guardada neste aparelho'));
 }
 /* ---------- registros da planilha: abrir e corrigir o que foi enviado de qualquer aparelho ---------- */
@@ -548,9 +585,9 @@ async function getJ(params){const u=S.cfg.url+(S.cfg.url.includes('?')?'&':'?')+
   const r=await fetch(u,{cache:'no-store'});const j=await r.json();if(!j.ok)throw new Error(j.erro||'recusado');return j}
 // linha da planilha → registro do app
 function daPlanilha(j){const m=j.missao,u=(j.municipios||[])[0]||{},tx=v=>v===undefined||v===null?'':String(v),n=(t,v)=>tx(t)!==''?tx(t):tx(v);
-  const ocs=(j.ocorrencias||[]).slice().sort((a,b)=>(+String(a.oc_id).split('-o').pop()||0)-(+String(b.oc_id).split('-o').pop()||0)).map(o=>tx(o.descricao)).filter(Boolean);
+  const ocs=(j.ocorrencias||[]).slice().sort((a,b)=>(+String(a.oc_id).split('-o').pop()||0)-(+String(b.oc_id).split('-o').pop()||0)).map(o=>tx(o.lat)&&tx(o.lon)?tx(o.descricao).replace(/\.$/,'')+' ('+fmtCoord([+o.lat,+o.lon])+').':tx(o.descricao)).filter(Boolean);
   return{id:tx(m.missao_id),tipo:tx(m.tipo)||'Mobilização',redec:tx(+m.redec),data:tx(m.data).slice(0,10),vtr:tx(m.vtr),equipe:tx(m.equipe),hora:tx(m.hora_atualizacao),mun:tx(u.municipio||m.destino),cobrade:tx(m.cobrade||u.cobrade),
-    atual:tx(m.situacao_atual),status:tx(m.status)||(m.tipo==='Informe'?'':'Ativa'),texto:tx(m.boletim)||tx(u.texto_original),sgv:tx(m.sisgeo_vinculado),sge:tx(m.sisgeo_evento),sgo:tx(m.sisgeo_ocorrencia),
+    atual:tx(m.situacao_atual),coord:tx(m.lat)&&tx(m.lon)?fmtCoord([+m.lat,+m.lon]):'',status:tx(m.status)||(m.tipo==='Informe'?'':'Ativa'),texto:tx(m.boletim)||tx(u.texto_original),sgv:tx(m.sisgeo_vinculado),sge:tx(m.sisgeo_evento),sgo:tx(m.sisgeo_ocorrencia),
     linha:(j.linha||[]).slice().sort((a,b)=>(+a.ordem||0)-(+b.ordem||0)).map(l=>({hora:tx(l.hora),texto:tx(l.texto)})),
     atend:tx(u.atendidas),desabrig:n(u.desabrigados_txt,u.desabrigados),desaloj:n(u.desalojados_txt,u.desalojados),afet:n(u.afetados_txt,u.afetados),obitos:n(u.obitos_txt,u.obitos),apoio:n(u.pontos_apoio_txt,u.pontos_apoio),abrigos:n(u.abrigos_txt,u.abrigos),
     se:tx(u.se),ajuda:tx(u.ajuda),fonte:tx(u.fonte),feridos:n(u.feridos_txt,u.feridos),desaparec:n(u.desaparecidos_txt,u.desaparecidos),danosMat:tx(u.danos_materiais),locais:tx(u.locais_afetados),sitOp:tx(u.situacao_operacional),evento:tx(u.evento),cenario:tx(u.cenario),ocs,comDados:true}}
@@ -649,7 +686,8 @@ A partir da segunda mensagem, devolva também, num SEGUNDO bloco de código sepa
 HORA: hh:mm
 FATO: [o fato novo em uma frase, para a linha do tempo]
 [só os campos que mudaram, com os mesmos nomes do #DADOS, ex.: DESALOJADOS: 35 ou SE: Sim – Nível I]
-NOVAS OCORRÊNCIAS: [só as ocorrências novas, separadas por ponto e vírgula]
+NOVAS OCORRÊNCIAS: [só as ocorrências novas, separadas por ponto e vírgula; coordenadas da ocorrência no fim, entre parênteses]
+COORDENADAS: [só se a posição da equipe ou da situação mudou]
 STATUS: Encerrada [só quando a equipe retornar à base]
 
 Não repita no #ATUALIZAÇÃO o que não mudou. Se houver mais de um fato novo, uma linha FATO para cada, com a hora no início (ex.: FATO: 14h10 – Vistoria concluída).
@@ -658,6 +696,7 @@ Regras:
 - Não invente fatos. O que eu não informei fica [confirmar].
 - Corrija erros de ditado: nomes de municípios e bairros, postos e graduações (TC BM, CAP BM, SUBTEN BM…), siglas.
 - Horários como 10h ou 13h20. Datas dd/mm/aaaa.
+- Coordenadas: se eu mandar foto com carimbo de GPS, print de mapa, link do Google Maps ou coordenadas em graus, minutos e segundos, leia e converta para graus decimais com 5 casas (no RJ a latitude e a longitude são negativas). Só use coordenadas que estejam na foto, no link ou no texto: nunca estime pelo nome do lugar.
 - Tom institucional, terceira pessoa, frases curtas. Sem negrito e sem markdown dentro do bloco.
 - COBRADE sempre com código e nome (ex.: 1.3.2.1.4 – Chuvas Intensas). Situação de Emergência escrita como "SE Nível I" ou "SE Nível II".
 
@@ -753,7 +792,8 @@ FERIDOS:
 DESAPARECIDOS:
 PONTOS DE APOIO:
 ABRIGOS:
-OCORRÊNCIAS: [separadas por ponto e vírgula]
+OCORRÊNCIAS: [separadas por ponto e vírgula; se a ocorrência tiver coordenadas, no fim dela entre parênteses: (-22.54321, -44.12345)]
+COORDENADAS: [do local da equipe ou da situação, em graus decimais: -22.54321, -44.12345; "Não informado" se não houver]
 OCORRÊNCIAS ATENDIDAS: Sim ou Não
 SE: Não / Sim – Nível I / Sim – Nível II / Em avaliação
 AJUDA HUMANITÁRIA: Sim / Não / Em avaliação
@@ -1151,7 +1191,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]')
     if(r.tipo==='Informe'){r.aberta=false;salvar();render();toast('Acompanhamento encerrado (o informe continua na planilha)')}
     else{ED4={id,hora:agora(),texto:'Retorno da equipe à base da REDEC '+r.redec+'. Missão encerrada.',fim:true};render()}}
   else if(a==='cancelar-atu'){ED4=null;render()}
-  else if(a==='enviar-atu'){const tx=$('colar').value.trim();if(tx.length<3){toast('Escreva o que aconteceu');return}aplicarAtualizacao(ED4.id,$('atu-hora').value||agora(),tx,!!ED4.fim)}
+  else if(a==='geo'){if(!navigator.geolocation){toast('Este aparelho não informa a localização');return}toast('Buscando a localização…');
+    navigator.geolocation.getCurrentPosition(p=>{const f=fmtCoord([p.coords.latitude,p.coords.longitude]),pr=' (precisão de '+Math.round(p.coords.accuracy)+' m)';
+      if(b.dataset.alvo==='atu'&&ED4){const el=$('atu-coord');if(el)el.value=f;ED4.coord=f}else if(ED){ED.coord=f;const y=$('main').scrollTop;telaConferir();$('main').scrollTop=y}
+      toast('Localização: '+f+pr)},e=>toast(e.code===1?'Permita o acesso à localização no navegador':'Não consegui a localização agora'),{enableHighAccuracy:true,timeout:20000,maximumAge:60000})}
+  else if(a==='enviar-atu'){const tx=$('colar').value.trim(),co=($('atu-coord')||{}).value?.trim()||'';if(tx.length<3&&!co){toast('Escreva o que aconteceu');return}aplicarAtualizacao(ED4.id,$('atu-hora').value||agora(),tx,!!ED4.fim,co)}
   else if(a==='saida-esc'){fecha();const tx=PEND_ATU;PEND_ATU='';aplicarAtualizacao(id,agora(),tx,false)}
   else if(a==='confirmar-at')confirmarAt();
   else if(a==='cancelar-at'){ED3=null;render()}
