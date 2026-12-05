@@ -77,7 +77,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.5 "IBM Plex Mono",
 #b-tema .ic-sol{display:none}:root[data-escuro] #b-tema .ic-sol{display:block}:root[data-escuro] #b-tema .ic-lua{display:none}
 @media(max-width:380px){.topo .icone{min-width:40px}.topo{gap:6px}}
 .perfil-bar{flex:none;background:var(--acento-suave);color:var(--texto);font-size:14px;padding:7px max(14px,env(safe-area-inset-left));border-bottom:1px solid var(--borda);line-height:1.35}.perfil-bar small{display:block;font-size:12.5px;color:var(--texto2)}
-.perfil-bar b{font-weight:700}.perfil-bar.sem{background:var(--sup2);color:var(--texto2)}
+.perfil-bar b{font-weight:700}.perfil-bar.teste{background:#fde68a;color:#422006;border-bottom:2px dashed #b45309}.perfil-bar.sem{background:var(--sup2);color:var(--texto2)}
 .perfil-bar button{float:right;border:0;background:none;color:var(--acento);font-weight:600;cursor:pointer;min-height:32px;padding:0 4px}
 .lanc{border:1px solid var(--borda);border-radius:12px;padding:10px 12px;margin-top:10px;background:var(--sup2)}
 .lanc.off{opacity:.55}
@@ -267,7 +267,7 @@ let ED5=null,REG_VOLTA=null; // registros da planilha (abrir e corrigir o que fo
 
 /* ---------- leitura do texto colado ---------- */
 const slug=s=>norm(s).replace(/[^a-z0-9]+/g,'').slice(0,24)||'x';
-const chave=R=>(R.tipo==='Informe'?'I-':'M-')+R.redec+'-'+String(R.data).replace(/-/g,'')+'-'+slug(R.tipo==='Informe'?R.mun:(R.vtr||R.mun));
+const chave=R=>(S.cfg.perfil==='TESTE'?'T-':'')+(R.tipo==='Informe'?'I-':'M-')+R.redec+'-'+String(R.data).replace(/-/g,'')+'-'+slug(R.tipo==='Informe'?R.mun:(R.vtr||R.mun));
 const vazio=v=>/^\s*(nao informad[oa]|n\/?i|n\/a|-+|\[?confirmar\]?|sem informac[aã]o)\s*\.?\s*$/i.test(norm(v));
 const semAst=t=>t.replace(/\*\*?([^*\n]+?)\*\*?/g,'$1');
 function limpar(t){return String(t||'').replace(/\r/g,'').replace(/^\s*```[a-z]*\s*$/gim,'').replace(/\n{3,}/g,'\n\n').trim()}
@@ -402,8 +402,8 @@ addEventListener('online',()=>sync(false));setInterval(()=>{if(pendentes())sync(
 function topo(){
   $('b-painel').href=linkPainel();
   $('t2').textContent='SECRETARIA DE ESTADO DE DEFESA CIVIL - RJ';
-  const pb=$('perfil-bar'),pn=perfilNome();pb.className='perfil-bar'+(pn?'':' sem');
-  pb.innerHTML=pn?`👤 Perfil conectado: <b>${esc(pn)}</b>${S.cfg.operador?`<small>Operador: ${esc(S.cfg.operador)}</small>`:''}`:`👤 Perfil conectado: <b>nenhum</b><button data-a="config">Configurar</button>`;
+  const pb=$('perfil-bar'),pn=perfilNome();pb.className='perfil-bar'+(pn?'':' sem')+(ehTeste()?' teste':'');
+  pb.innerHTML=pn?`${ehTeste()?'<b>🧪 AMBIENTE DE TESTE</b> — tudo o que for enviado fica marcado como teste e pode ser apagado depois.<br>':''}👤 Perfil conectado: <b>${esc(pn)}</b>${S.cfg.operador?`<small>Operador: ${esc(S.cfg.operador)}</small>`:''}`:`👤 Perfil conectado: <b>nenhum</b><button data-a="config">Configurar</button>`;
   const p=pendentes(),e=$('sinc');e.hidden=false;
   e.textContent=ocupado?'⟳ enviando':!S.cfg.url?'sem planilha':p?'⏳ '+p+' na fila':'✓ planilha';
 }
@@ -614,7 +614,7 @@ function listaRegistros(){const E=ED5;
   if(E.carregando)return'<p class="dica">Buscando na planilha…</p>';if(E.erro)return`<ul class="avisos"><li>${esc(E.erro)}</li></ul>`;if(!E.lista)return'';
   const q=norm(E.q||''),L=E.lista.filter(r=>!q||norm([r.municipios.join(' '),r.vtr,r.situacao,r.operador,'redec '+r.redec,r.status,r.tipo].join(' ')).includes(q));
   if(!L.length)return'<p class="dica">Nenhum registro nesse filtro.</p>';
-  return`<p class="dica">${L.length} registro(s)</p>`+L.map(r=>`<div class="reg"><p class="saida__tit">${r.tipo==='Informe'?'📨':'🚨'} <b>${esc(r.municipios.join(', ')||'—')}</b> · REDEC ${esc(r.redec)} · ${esc(dm(r.data))} ${esc(r.hora)}${r.vtr?' · '+esc(r.vtr):''}${r.tipo!=='Informe'?` · <b>${esc(r.status||'—')}</b>`:''}</p>
+  return`<p class="dica">${L.length} registro(s)</p>`+L.map(r=>`<div class="reg"><p class="saida__tit">${r.teste?'🧪 ':''}${r.tipo==='Informe'?'📨':'🚨'} <b>${esc(r.municipios.join(', ')||'—')}</b> · REDEC ${esc(r.redec)} · ${esc(dm(r.data))} ${esc(r.hora)}${r.vtr?' · '+esc(r.vtr):''}${r.tipo!=='Informe'?` · <b>${esc(r.status||'—')}</b>`:''}</p>
     <p class="dica" style="margin:2px 0 6px">${esc(r.situacao)}${r.operador?' · enviado por '+esc(r.operador):''}</p>
     <div class="acoes"><button class="b pri" data-a="reg-abrir" data-id="${esc(r.id)}">✏️ Corrigir</button>${r.tipo!=='Informe'&&r.status!=='Encerrada'?`<button class="b" data-a="reg-atualizar" data-id="${esc(r.id)}">➕ Atualizar</button>`:''}<button class="b" data-a="reg-copiar" data-id="${esc(r.id)}">📋 Copiar</button><button class="b" data-a="reg-excluir" data-id="${esc(r.id)}">🗑️ Excluir</button></div></div>`).join('')}
 async function carregarRegistros(){if(!ED5)return;
@@ -811,7 +811,7 @@ Se entendeu, responda só "Pronto. Pode mandar os fatos." e aguarde.`;
 
 
 /* ---------- órgãos: CEMADEN-RJ, CGREE, CESTAD e FE-SEDEC ---------- */
-const NOME_ORG={CEMADEN:'CEMADEN-RJ',CGREE:'CGREE',CESTAD:'CESTAD',FESEDEC:'FE-SEDEC',ADMIN:'NI²AD',PAINEL:'Painel (só leitura)'};
+const NOME_ORG={TESTE:'🧪 Ambiente de teste',CEMADEN:'CEMADEN-RJ',CGREE:'CGREE',CESTAD:'CESTAD',FESEDEC:'FE-SEDEC',ADMIN:'NI²AD',PAINEL:'Painel (só leitura)'};
 const TIPOS_PERFIL={CEMADEN:['rio','chuva','vento','tempo','imprensa'],CGREE:['energia','imprensa'],CESTAD:['sisgeo','resposta','imprensa'],REDEC:['imprensa','sisgeo'],PAINEL:[]};
 const TODOS_T=['rio','chuva','vento','tempo','energia','sisgeo','resposta','imprensa'];
 const ROT_T={rio:'Rio',chuva:'Chuva',vento:'Rajada de vento',tempo:'Temperatura e umidade',energia:'Energia',sisgeo:'Ocorrência SISGEO',resposta:'Resposta',imprensa:'Imprensa'};
@@ -820,7 +820,8 @@ const TIPOS_SISGEO=['Alagamento','Inundação','Enxurrada','Deslizamento','Queda
 const CAT_RESP=['Ajuda humanitária','Deslocamento de equipe','Recurso financeiro','Material ou equipamento','Outro'];
 const ST_RESP=['Solicitado','Autorizado','Em deslocamento','Entregue'];
 const ehOrgao=()=>['CEMADEN','CGREE','CESTAD'].includes(S.cfg.perfil);
-const ehAdm=()=>S.cfg.perfil==='FESEDEC'||S.cfg.perfil==='ADMIN';
+const ehAdm=()=>S.cfg.perfil==='FESEDEC'||S.cfg.perfil==='ADMIN'||S.cfg.perfil==='TESTE';
+const ehTeste=()=>S.cfg.perfil==='TESTE';
 const perfilNome=()=>{const p=S.cfg.perfil;if(!S.cfg.url||!S.cfg.token)return'';if(p==='REDEC'||(!p&&S.cfg.redec))return'REDEC '+S.cfg.redec+(REDECS[S.cfg.redec]?' – '+REDECS[S.cfg.redec][0]:'');
   return p==='FESEDEC'?'FE-SEDEC (administrador)':p==='ADMIN'?'NI²AD (administrador)':p==='PAINEL'?'Painel (só leitura)':NOME_ORG[p]||'verificando…'};
 const nomeOrgao=()=>S.cfg.perfil==='REDEC'?'REDEC '+S.cfg.redec:NOME_ORG[S.cfg.perfil]||S.cfg.orgao||'';
